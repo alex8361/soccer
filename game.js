@@ -8,9 +8,9 @@ const canvas = $("#game");
 const canvas3dEl = $("#game3d");
 const ctx = canvas.getContext("2d");
 
-const W = 960, H = 600;
-const FIELD = { x: 56, y: 48, w: 848, h: 504 };        // playing lines
-const GOAL_H = 176;                                     // goal mouth height
+const W = 1440, H = 900;
+const FIELD = { x: 84, y: 72, w: 1272, h: 756 };        // playing lines
+const GOAL_H = 220;                                     // goal mouth height
 const GOAL_Y = H / 2 - GOAL_H / 2;
 const PLAYER_R = 24, BALL_R = 15;
 const GAME_SECONDS = 120;
@@ -44,18 +44,19 @@ let confetti = [];
 let guestTarget = null;      // latest state from host (guest smooths toward it)
 let sendTimer = 0, inputTimer = 0;
 
-const blankInput = () => ({ up: false, down: false, left: false, right: false, kick: false, jump: false, rainbow: false, sprint: false });
+const blankInput = () => ({ up: false, down: false, left: false, right: false, kick: false, jump: false, rainbow: false, slide: false, sprint: false });
 let inputs = [blankInput(), blankInput()];   // what each player is pressing
 let prevKick = [false, false];
 let prevJump = [false, false];
 let prevRainbow = [false, false];
+let prevSlide = [false, false];
 
 function newPlayer(i) {
   return {
-    x: i === 0 ? FIELD.x + 150 : FIELD.x + FIELD.w - 150,
+    x: i === 0 ? FIELD.x + 230 : FIELD.x + FIELD.w - 230,
     y: H / 2, vx: 0, vy: 0,
     dir: i === 0 ? 0 : Math.PI,   // facing angle
-    kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0, aim: i === 0 ? 0 : Math.PI, strafe: 0, rainbowCd: 0, flickT: 0,
+    kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0, aim: i === 0 ? 0 : Math.PI, strafe: 0, rainbowCd: 0, flickT: 0, slideT: 0, slideCd: 0, slideDir: 0, fallT: 0,
   };
 }
 let game = null;
@@ -99,6 +100,24 @@ const sndGoal = () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.28, "tri
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
 function stepPlayer(p, inp, dt) {
+  if (p.slideCd > 0) p.slideCd = Math.max(0, p.slideCd - dt);
+  if (p.fallT > 0) {                       // knocked down by a slide tackle
+    p.fallT -= dt;
+    p.moving = false; p.strafe = 0;
+    p.vx *= Math.max(0, 1 - dt * 6); p.vy *= Math.max(0, 1 - dt * 6);
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    return;
+  }
+  if (p.slideT > 0) {                      // sliding: fast lunge, no steering
+    p.slideT -= dt;
+    const sp = 620 * Math.max(0.25, p.slideT / 0.45);
+    p.vx = Math.cos(p.slideDir) * sp;
+    p.vy = Math.sin(p.slideDir) * sp;
+    p.moving = true; p.strafe = 0;
+    p.x = clamp(p.x + p.vx * dt, FIELD.x + PLAYER_R - 14, FIELD.x + FIELD.w - PLAYER_R + 14);
+    p.y = clamp(p.y + p.vy * dt, FIELD.y + PLAYER_R, FIELD.y + FIELD.h - PLAYER_R);
+    return;
+  }
   let dx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
   let dy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
   const len = Math.hypot(dx, dy);
@@ -173,6 +192,38 @@ function tryRainbow(i) {
   b.vz = 650;
   b.trail = 1.3;
   [660, 880, 1100, 1320].forEach((f, k) => beep(f, 0.16, "triangle", 0.13, k * 0.07));
+}
+
+const SLIDE_COOLDOWN = 4;
+function trySlide(i) {
+  const p = game.players[i];
+  if (p.slideCd > 0 || p.slideT > 0 || p.fallT > 0 || p.z > 0) return;
+  p.slideT = 0.45;
+  p.slideCd = SLIDE_COOLDOWN;
+  p.slideDir = p.aim == null ? p.dir : p.aim;
+  beep(180, 0.22, "sawtooth", 0.05);
+}
+function checkSlideHits(i) {
+  const p = game.players[i], opp = game.players[1 - i], b = game.ball;
+  if (p.slideT <= 0) return;
+  // win the ball: knock it away in the slide direction
+  if ((b.z || 0) < 42 && Math.hypot(b.x - p.x, b.y - p.y) < PLAYER_R + BALL_R + 16) {
+    b.vx = Math.cos(p.slideDir) * 640 + p.vx * 0.25;
+    b.vy = Math.sin(p.slideDir) * 640 + p.vy * 0.25;
+    sndKick();
+  }
+  // tackle the opponent: they fall down and lose the ball
+  if (opp.fallT <= 0 && opp.z < 24 && Math.hypot(opp.x - p.x, opp.y - p.y) < PLAYER_R * 2 + 14) {
+    opp.fallT = 1.3;
+    opp.vx = Math.cos(p.slideDir) * 300;
+    opp.vy = Math.sin(p.slideDir) * 300;
+    if (Math.hypot(b.x - opp.x, b.y - opp.y) < 90 && (b.z || 0) < 42) {
+      b.vx = Math.cos(p.slideDir) * 520;
+      b.vy = Math.sin(p.slideDir) * 520;
+    }
+    beep(90, 0.25, "triangle", 0.22);
+    beep(1200, 0.12, "square", 0.05, 0.05);   // referee whistle chirp
+  }
 }
 
 function stepBall(dt) {
@@ -254,6 +305,7 @@ function kickoff() {
   prevKick = [false, false];
   prevJump = [false, false];
   prevRainbow = [false, false];
+  prevSlide = [false, false];
 }
 
 function simulate(dt) {
@@ -273,13 +325,16 @@ function simulate(dt) {
 
   for (let i = 0; i < 2; i++) {
     const pl = game.players[i];
-    if (inputs[i].jump && !prevJump[i] && pl.z === 0) { pl.vz = 560; beep(300, 0.1, "sine", 0.06); }
+    if (inputs[i].jump && !prevJump[i] && pl.z === 0 && pl.fallT <= 0 && pl.slideT <= 0) { pl.vz = 560; beep(300, 0.1, "sine", 0.06); }
     prevJump[i] = inputs[i].jump;
     stepPlayer(pl, inputs[i], dt);
     if (inputs[i].kick && !prevKick[i]) tryKick(i);
     prevKick[i] = inputs[i].kick;
     if (inputs[i].rainbow && !prevRainbow[i]) tryRainbow(i);
     prevRainbow[i] = inputs[i].rainbow;
+    if (inputs[i].slide && !prevSlide[i]) trySlide(i);
+    prevSlide[i] = inputs[i].slide;
+    checkSlideHits(i);
   }
   // players bump into each other
   const [a, b] = game.players;
@@ -324,6 +379,10 @@ function cpuThink(dt) {
     me.aim = Math.PI;   // flick it over you, toward your goal
     inp.rainbow = true;
   }
+  if (me.slideCd <= 0 && oppDist < 120 && distBall > 55 && Math.random() < dt * 0.8) {
+    me.aim = Math.atan2(b.y - me.y, b.x - me.x);
+    inp.slide = true;
+  }
   if (distBall < PLAYER_R + BALL_R + 14 && aligned) {
     // face the goal before kicking
     me.aim = Math.atan2(targetGoal.y - me.y, targetGoal.x - me.x);
@@ -348,10 +407,10 @@ function drawField() {
   ctx.fillStyle = "#fff";
   ctx.beginPath(); ctx.arc(W / 2, H / 2, 6, 0, Math.PI * 2); ctx.fill();
   // penalty boxes
-  ctx.strokeRect(FIELD.x, H / 2 - 150, 128, 300);
-  ctx.strokeRect(FIELD.x + FIELD.w - 128, H / 2 - 150, 128, 300);
-  ctx.strokeRect(FIELD.x, H / 2 - 74, 52, 148);
-  ctx.strokeRect(FIELD.x + FIELD.w - 52, H / 2 - 74, 52, 148);
+  ctx.strokeRect(FIELD.x, H / 2 - 200, 180, 400);
+  ctx.strokeRect(FIELD.x + FIELD.w - 180, H / 2 - 200, 180, 400);
+  ctx.strokeRect(FIELD.x, H / 2 - 100, 72, 200);
+  ctx.strokeRect(FIELD.x + FIELD.w - 72, H / 2 - 100, 72, 200);
   // corner arcs
   for (const [cx, cy, a0] of [[FIELD.x, FIELD.y, 0], [FIELD.x + FIELD.w, FIELD.y, Math.PI / 2],
                               [FIELD.x + FIELD.w, FIELD.y + FIELD.h, Math.PI], [FIELD.x, FIELD.y + FIELD.h, -Math.PI / 2]]) {
@@ -582,12 +641,12 @@ function refreshInputs(sendNow) {
     inputs[0] = {
       up: k.has("w") || k.has("W"), down: k.has("s") || k.has("S"),
       left: k.has("a") || k.has("A"), right: k.has("d") || k.has("D"),
-      kick: k.has("f") || k.has("F"), jump: k.has("g") || k.has("G"), rainbow: k.has("h") || k.has("H"), sprint: k.has("Shift"),
+      kick: k.has("f") || k.has("F"), jump: k.has("g") || k.has("G"), rainbow: k.has("h") || k.has("H"), slide: k.has("j") || k.has("J"), sprint: k.has("Shift"),
     };
     inputs[1] = {
       up: k.has("ArrowUp"), down: k.has("ArrowDown"),
       left: k.has("ArrowLeft"), right: k.has("ArrowRight"),
-      kick: k.has("/") || k.has("Enter"), jump: k.has("."), rainbow: k.has(","), sprint: k.has("Shift"),
+      kick: k.has("/") || k.has("Enter"), jump: k.has("."), rainbow: k.has(","), slide: k.has("m") || k.has("M"), sprint: k.has("Shift"),
     };
   } else if (mode === "host" || mode === "cpu" || mode === "guest") {
     const mine = {
@@ -598,6 +657,7 @@ function refreshInputs(sendNow) {
       kick: k.has("x") || k.has("X") || k.has("k") || k.has("K") || touch.kick,
       jump: k.has(" ") || touch.jump,
       rainbow: k.has("c") || k.has("C") || k.has("v") || k.has("V") || touch.rainbow,
+      slide: k.has("z") || k.has("Z") || k.has("b") || k.has("B") || touch.slide,
       sprint: k.has("Shift"),
     };
     inputs[myIndex] = mine;
@@ -614,6 +674,10 @@ document.querySelectorAll(".dpad-btn").forEach((btn) => {
   btn.addEventListener("pointerleave", off);
   btn.addEventListener("pointercancel", off);
 });
+const slideBtn = $("#btn-slide");
+slideBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); touch.slide = true; refreshInputs(true); });
+["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
+  slideBtn.addEventListener(ev, (e) => { e.preventDefault(); touch.slide = false; refreshInputs(true); }));
 const rainbowBtn = $("#btn-rainbow");
 rainbowBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); touch.rainbow = true; refreshInputs(true); });
 ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
@@ -759,7 +823,7 @@ function sendState() {
     t: "state",
     names,
     state: {
-      players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, rainbowCd: p.rainbowCd, flickT: p.flickT, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
+      players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, rainbowCd: p.rainbowCd, flickT: p.flickT, slideT: p.slideT, fallT: p.fallT, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
       ball: { x: game.ball.x, y: game.ball.y, z: game.ball.z || 0, trail: game.ball.trail || 0, spin: game.ball.spin },
       score: game.score, timeLeft: game.timeLeft,
       phase: game.phase, scorer: game.scorer,
@@ -777,7 +841,7 @@ function applyGuestState(dt) {
     p.x += (sp.x - p.x) * t;
     p.y += (sp.y - p.y) * t;
     p.z = sp.z || 0; p.kickT = sp.kickT || 0; p.strafe = sp.strafe || 0; p.moving = sp.moving;
-    p.rainbowCd = sp.rainbowCd || 0; p.flickT = sp.flickT || 0;
+    p.rainbowCd = sp.rainbowCd || 0; p.flickT = sp.flickT || 0; p.slideT = sp.slideT || 0; p.fallT = sp.fallT || 0;
     p.dir = sp.dir; p.moving = sp.moving; p.runPhase = sp.runPhase;
   });
   game.ball.x += (s.ball.x - game.ball.x) * t;
@@ -796,7 +860,7 @@ function applyGuestState(dt) {
 
 
 /* ---------------- 3D realistic rendering (Three.js) ----------------
-   The game logic stays in flat 960x600 coordinates; this turns it into
+   The game logic stays in flat 1440x900 coordinates; this turns it into
    a 3D stadium: x -> field length, y -> field width, jump z -> height.
    If WebGL or the Three.js CDN is unavailable, draw2D() is the fallback. */
 const S3 = 0.1;                                   // logical px -> 3D units
@@ -1035,12 +1099,12 @@ function buildStadium() {
   spot(W / 2, H / 2, 6);
   for (const s of [0, 1]) {
     const gx = s ? fx2 : fx, dir = s ? -1 : 1;
-    for (const [bw, bh] of [[128, 300], [52, 148]]) {
+    for (const [bw, bh] of [[180, 400], [72, 200]]) {
       lineStrip(gx, H / 2 - bh / 2, gx + dir * bw, H / 2 - bh / 2);
       lineStrip(gx, H / 2 + bh / 2, gx + dir * bw, H / 2 + bh / 2);
       lineStrip(gx + dir * bw, H / 2 - bh / 2, gx + dir * bw, H / 2 + bh / 2);
     }
-    spot(gx + dir * 92, H / 2, 5);
+    spot(gx + dir * 130, H / 2, 5);
   }
   buildGoal(fx, -1, 0x1565d8);
   buildGoal(fx2, 1, 0xd8232a);
@@ -1070,8 +1134,8 @@ function buildStadium() {
     b.position.set(x, 1.05, z); b.rotation.y = rotY;
     b.castShadow = true; scene3.add(b);
   };
-  for (let x = -45; x <= 45; x += 15.4) { board(x, -31.5, 0); board(x, 31.5, Math.PI); }
-  for (let z = -22; z <= 22; z += 15.4) { board(-53, z, Math.PI / 2); board(53, z, -Math.PI / 2); }
+  for (let x = -68; x <= 68; x += 15.4) { board(x, -46, 0); board(x, 46, Math.PI); }
+  for (let z = -34; z <= 34; z += 15.4) { board(-78, z, Math.PI / 2); board(78, z, -Math.PI / 2); }
 
   // stands with crowd + roofs (far side and both ends; near side low so camera sees)
   const crowd = crowdTexture();
@@ -1093,13 +1157,13 @@ function buildStadium() {
     g.position.set(x, 0, z); g.rotation.y = rotY;
     scene3.add(g);
   };
-  stand(118, 0, -44, 0, 13);
-  stand(80, -66, 0, Math.PI / 2, 11);
-  stand(80, 66, 0, -Math.PI / 2, 11);
+  stand(170, 0, -62, 0, 15);
+  stand(115, -94, 0, Math.PI / 2, 13);
+  stand(115, 94, 0, -Math.PI / 2, 13);
   // no near stand: it would block the perfectly-side camera
 
   // floodlights
-  for (const [x, z] of [[-56, -36], [56, -36], [-56, 36], [56, 36]]) {
+  for (const [x, z] of [[-82, -52], [82, -52], [-82, 52], [82, 52]]) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 27, 10), mat(0x555f6e, 0.6, 0.4));
     pole.position.set(x, 13.5, z); pole.castShadow = true; scene3.add(pole);
     const head = box(4.6, 2.6, 0.5, mat(0x222831, 0.6), x, 27.6, z);
@@ -1528,7 +1592,7 @@ function init3D() {
   });
   scene3.fog = new THREE.Fog(0xcfe8ff, 150, 320);
   camera3 = new THREE.PerspectiveCamera(44, W / H, 0.1, 600);
-  camera3.position.set(0, 23, 97);          // perfectly sideways: dead-center, straight across
+  camera3.position.set(0, 30, 124);          // perfectly sideways: dead-center, straight across
   camera3.lookAt(0, 2, 0);
 
   scene3.add(new THREE.HemisphereLight(0xcfe8ff, 0x2e7d3a, 0.85));
@@ -1574,8 +1638,18 @@ function animatePlayer3(root, p, i, now) {
   u.body.position.y = running ? Math.abs(Math.cos(p.runPhase)) * 0.22 : Math.sin(now / 480 + i * 2) * 0.05;
   u.body.rotation.z = airborne ? -0.08 : -(running ? 0.13 + speed / 2600 : 0.02);
   u.body.rotation.x = (p.strafe || 0) * 0.16;
-  if (p.flickT > 0) u.body.rotation.y += (1 - p.flickT / 0.55) * Math.PI * 2;   // flick spin
   u.body.rotation.y = (running ? swing * 0.16 : 0) + (p.kickT > 0 ? -0.35 * Math.sin((1 - p.kickT / 0.34) * Math.PI) : 0);
+  if (p.flickT > 0) u.body.rotation.y += (1 - p.flickT / 0.55) * Math.PI * 2;   // flick spin
+  if (p.slideT > 0) {                       // slide tackle: lean right back, low
+    const k = Math.sin(Math.min(1, (0.45 - p.slideT) / 0.45) * Math.PI);
+    u.body.rotation.z = 0.95 * k;
+    u.body.position.y = -1.5 * k;
+  }
+  if (p.fallT > 0) {                        // tackled: flat on the grass, then get up
+    const k = Math.min(1, p.fallT / 0.45, (1.3 - p.fallT) / 0.18 + 0.2);
+    u.body.rotation.z = 1.45 * Math.max(0, Math.min(1, k));
+    u.body.position.y = -2.2 * Math.max(0, Math.min(1, k));
+  }
   const toBall = Math.atan2(game.ball.y - p.y, game.ball.x - p.x);
   let headTurn = toBall - p.dir;
   while (headTurn > Math.PI) headTurn -= Math.PI * 2;
@@ -1585,7 +1659,13 @@ function animatePlayer3(root, p, i, now) {
   const kickCurve = p.kickT > 0 ? Math.sin((1 - p.kickT / 0.34) * Math.PI) : 0;
   u.legs.forEach((leg, li) => {
     const phase = swing * (li === 0 ? 1 : -1);
-    if (airborne) {
+    if (p.slideT > 0) {
+      leg.hip.rotation.z = li === 1 ? -1.5 : 0.55;        // tackling leg stretched out
+      leg.knee.rotation.z = li === 1 ? 0.05 : 1.15;
+    } else if (p.fallT > 0) {
+      leg.hip.rotation.z = li === 0 ? -0.35 : 0.3;
+      leg.knee.rotation.z = 0.45;
+    } else if (airborne) {
       leg.hip.rotation.z = li === 0 ? -0.85 : 0.45;      // tucked jump
       leg.knee.rotation.z = li === 0 ? 0.9 : 0.55;
     } else if (kickCurve > 0 && li === 1) {
@@ -1688,7 +1768,7 @@ function draw3D(dt) {
     return true;
   });
   // perfectly sideways camera: fixed dead-center, looking straight across
-  camera3.position.set(0, 23, 97);
+  camera3.position.set(0, 30, 124);
   camera3.lookAt(0, 2, 0);
   renderer3.render(scene3, camera3);
   updateBanner();

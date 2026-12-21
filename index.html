@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Soccer — 2 Player</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=13">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 </head>
 <body>
 <header>
   <h1>⚽ Soccer</h1>
-  <div id="build">BUILD V10</div>
+  <div id="build">BUILD V13</div>
 </header>
 
 <div id="scoreboard">
@@ -26,15 +26,25 @@
 </div>
 
 <div id="wrap">
-  <canvas id="game3d" width="960" height="600"></canvas>
-  <canvas id="game" width="960" height="600"></canvas>
+  <canvas id="game3d" width="1440" height="900"></canvas>
+  <canvas id="game" width="1440" height="900"></canvas>
 
   <div id="banner" class="hidden"></div>
+
+<div id="touch-controls">
+  <div id="dpad">
+    <button data-dir="up" class="dpad-btn" id="dpad-up">▲</button>
+    <button data-dir="left" class="dpad-btn" id="dpad-left">◀</button>
+    <button data-dir="down" class="dpad-btn" id="dpad-down">▼</button>
+    <button data-dir="right" class="dpad-btn" id="dpad-right">▶</button>
+  </div>
+  <div id="touch-buttons"><button id="btn-slide">SLIDE</button><button id="btn-rainbow">🌈</button><button id="btn-jump">JUMP</button><button id="btn-kick">KICK</button></div>
+</div>
 
   <div id="overlay">
     <div id="panel">
       <h2 id="panel-title">Play soccer with a friend!</h2>
-      <p id="panel-msg">Move with the <b>arrow keys</b>. <b>Space</b> jumps, <b>X</b> kicks, <b>C</b> rainbow flicks over your opponent (once every 30 seconds). Hold <b>Shift</b> to run fast.</p>
+      <p id="panel-msg">Move with the <b>arrow keys</b>. <b>Space</b> jumps, <b>X</b> kicks, <b>C</b> rainbow flicks over your opponent (once every 30 seconds), <b>Z</b> slide tackles them. Hold <b>Shift</b> to run fast.</p>
 
       <label id="name-row">Your name
         <input id="player-name" maxlength="12" placeholder="Player" autocomplete="off">
@@ -64,26 +74,17 @@
 
       <p id="status"></p>
       <p id="controls-help">
-        Online / vs Computer: <b>← ↑ ↓ →</b> move · <b>Space</b> jump · <b>X</b> kick · <b>C</b> rainbow flick (30s cooldown) · <b>Shift</b> sprint<br>
+        Online / vs Computer: <b>← ↑ ↓ →</b> move · <b>Space</b> jump · <b>X</b> kick · <b>C</b> rainbow flick (30s cooldown) · <b>Z</b> slide tackle · <b>Shift</b> sprint<br>
         Up/Down sidesteps sideways across the field. Jump, then kick in the air to head the ball!<br>
-        Same keyboard: Blue <b>W A S D</b> move, <b>F</b> kick, <b>G</b> jump, <b>H</b> rainbow · Red <b>← ↑ ↓ →</b> move, <b>/</b> kick, <b>.</b> jump, <b>,</b> rainbow
+        Same keyboard: Blue <b>W A S D</b> move, <b>F</b> kick, <b>G</b> jump, <b>H</b> rainbow, <b>J</b> slide · Red <b>← ↑ ↓ →</b> move, <b>/</b> kick, <b>.</b> jump, <b>,</b> rainbow, <b>M</b> slide
       </p>
     </div>
   </div>
 </div>
 
-<div id="touch-controls">
-  <div id="dpad">
-    <button data-dir="up" class="dpad-btn" id="dpad-up">▲</button>
-    <button data-dir="left" class="dpad-btn" id="dpad-left">◀</button>
-    <button data-dir="down" class="dpad-btn" id="dpad-down">▼</button>
-    <button data-dir="right" class="dpad-btn" id="dpad-right">▶</button>
-  </div>
-  <div id="touch-buttons"><button id="btn-rainbow">🌈</button><button id="btn-jump">JUMP</button><button id="btn-kick">KICK</button></div>
-</div>
 
 <p id="hint">First to score the most goals in 2 minutes wins. Good luck!</p>
 
-<script src="game.js?v=10"></script>
+<script src="game.js?v=13"></script>
 </body>
 </html>
