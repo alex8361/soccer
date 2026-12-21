@@ -649,7 +649,7 @@ function updateScoreboard() {
     const cd = game.players[i].rainbowCd || 0;
     pill.textContent = cd > 0
       ? "🌈 " + names[i] + " rainbow in " + Math.ceil(cd) + "s"
-      : "🌈 " + names[i] + " rainbow ready (C)";
+      : "🌈 " + names[i] + " rainbow ready (C/E)";
     pill.classList.toggle("ready", cd <= 0);
   }
 }
@@ -729,8 +729,8 @@ function refreshInputs(sendNow) {
       right: k.has("ArrowRight") || k.has("d") || k.has("D") || touch.right,
       kick: k.has("x") || k.has("X") || k.has("k") || k.has("K") || touch.kick,
       jump: k.has(" ") || touch.jump,
-      rainbow: k.has("c") || k.has("C") || k.has("v") || k.has("V") || touch.rainbow,
-      slide: k.has("z") || k.has("Z") || k.has("b") || k.has("B") || touch.slide,
+      rainbow: k.has("c") || k.has("C") || k.has("v") || k.has("V") || k.has("e") || k.has("E") || touch.rainbow,
+      slide: k.has("z") || k.has("Z") || k.has("b") || k.has("B") || k.has("q") || k.has("Q") || touch.slide,
       sprint: k.has("Shift"),
     };
     inputs[myIndex] = mine;
