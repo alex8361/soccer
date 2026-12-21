@@ -2,7 +2,9 @@
 
 ## ▶️ Play online: https://alex8361.github.io/soccer/
 
-A 2-player soccer game that runs 100% in the browser. GitHub Pages hosts the
+A 2-player **3D** soccer game that runs 100% in the browser — a floodlit
+stadium with crowd, advertising boards, animated players (run, jump, header,
+kick), and real shadows, rendered with Three.js. GitHub Pages hosts the
 3 game files (`index.html`, `style.css`, `game.js`); the two players connect
 directly to each other with PeerJS (WebRTC) using a 4-letter room code — no
 game server needed, same idea as the Battleship game.
