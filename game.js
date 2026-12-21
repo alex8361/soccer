@@ -271,12 +271,12 @@ function stepBall(dt) {
   // dribbling: a player close to a slow ball keeps it at their feet with
   // little touches in whatever direction they move — left, right, and
   // up/down the field (sidestepping) too
-  if ((b.z || 0) <= 28 && (b.vz || 0) <= 220 && Math.hypot(b.vx, b.vy) < 400) {
+  if ((b.z || 0) <= 28 && (b.vz || 0) <= 220 && Math.hypot(b.vx, b.vy) < 560) {
     let owner = null, ownerD = 1e9;
     for (const p of game.players) {
       if (p.z > 38 || p.fallT > 0 || p.slideT > 0 || p.kickT > 0) continue;
       const d = Math.hypot(b.x - p.x, b.y - p.y);
-      if (d < PLAYER_R + BALL_R + 26 && d < ownerD) { owner = p; ownerD = d; }
+      if (d < PLAYER_R + BALL_R + 44 && d < ownerD) { owner = p; ownerD = d; }
     }
     if (owner) {
       const sp = Math.hypot(owner.vx, owner.vy);
@@ -285,8 +285,8 @@ function stepBall(dt) {
         const ahead = PLAYER_R + BALL_R + (sprinting ? 22 : 7);  // sprint = bigger touches
         const tx = owner.x + (owner.vx / sp) * ahead;
         const ty = owner.y + (owner.vy / sp) * ahead;
-        b.vx = owner.vx + (tx - b.x) * 9;
-        b.vy = owner.vy + (ty - b.y) * 9;
+        b.vx = owner.vx + (tx - b.x) * 14;
+        b.vy = owner.vy + (ty - b.y) * 14;
       } else {
         b.vx *= 0.72; b.vy *= 0.72;   // settle at the feet when standing
       }
