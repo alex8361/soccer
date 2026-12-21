@@ -8,9 +8,9 @@ const canvas = $("#game");
 const canvas3dEl = $("#game3d");
 const ctx = canvas.getContext("2d");
 
-const W = 1440, H = 900;
-const FIELD = { x: 84, y: 72, w: 1272, h: 756 };        // playing lines
-const GOAL_H = 220;                                     // goal mouth height
+const W = 2100, H = 1250;
+const FIELD = { x: 110, y: 90, w: 1880, h: 1070 };        // playing lines
+const GOAL_H = 370;   // big goals                                     // goal mouth height
 const GOAL_Y = H / 2 - GOAL_H / 2;
 const PLAYER_R = 24, BALL_R = 15;
 const GAME_SECONDS = 120;
@@ -53,7 +53,7 @@ let prevSlide = [false, false];
 
 function newPlayer(i) {
   return {
-    x: i === 0 ? FIELD.x + 230 : FIELD.x + FIELD.w - 230,
+    x: i === 0 ? FIELD.x + 340 : FIELD.x + FIELD.w - 340,
     y: H / 2, vx: 0, vy: 0,
     dir: i === 0 ? 0 : Math.PI,   // facing angle
     kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0, aim: i === 0 ? 0 : Math.PI, strafe: 0, rainbowCd: 0, flickT: 0, slideT: 0, slideCd: 0, slideDir: 0, fallT: 0,
@@ -282,11 +282,11 @@ function stepBall(dt) {
       const sp = Math.hypot(owner.vx, owner.vy);
       if (sp > 24) {
         const sprinting = sp > 300;
-        const ahead = PLAYER_R + BALL_R + (sprinting ? 22 : 7);  // sprint = bigger touches
+        const ahead = PLAYER_R + BALL_R + (sprinting ? 10 : -5);  // ball stays tight at the feet; sprint = slightly bigger touches
         const tx = owner.x + (owner.vx / sp) * ahead;
         const ty = owner.y + (owner.vy / sp) * ahead;
-        b.vx = owner.vx + (tx - b.x) * 14;
-        b.vy = owner.vy + (ty - b.y) * 14;
+        b.vx = owner.vx + (tx - b.x) * 18;
+        b.vy = owner.vy + (ty - b.y) * 18;
       } else {
         b.vx *= 0.72; b.vy *= 0.72;   // settle at the feet when standing
       }
@@ -431,10 +431,10 @@ function drawField() {
   ctx.fillStyle = "#fff";
   ctx.beginPath(); ctx.arc(W / 2, H / 2, 6, 0, Math.PI * 2); ctx.fill();
   // penalty boxes
-  ctx.strokeRect(FIELD.x, H / 2 - 200, 180, 400);
-  ctx.strokeRect(FIELD.x + FIELD.w - 180, H / 2 - 200, 180, 400);
-  ctx.strokeRect(FIELD.x, H / 2 - 100, 72, 200);
-  ctx.strokeRect(FIELD.x + FIELD.w - 72, H / 2 - 100, 72, 200);
+  ctx.strokeRect(FIELD.x, H / 2 - 290, 260, 580);
+  ctx.strokeRect(FIELD.x + FIELD.w - 180, H / 2 - 290, 260, 580);
+  ctx.strokeRect(FIELD.x, H / 2 - 145, 105, 290);
+  ctx.strokeRect(FIELD.x + FIELD.w - 72, H / 2 - 145, 105, 290);
   // corner arcs
   for (const [cx, cy, a0] of [[FIELD.x, FIELD.y, 0], [FIELD.x + FIELD.w, FIELD.y, Math.PI / 2],
                               [FIELD.x + FIELD.w, FIELD.y + FIELD.h, Math.PI], [FIELD.x, FIELD.y + FIELD.h, -Math.PI / 2]]) {
@@ -884,7 +884,7 @@ function applyGuestState(dt) {
 
 
 /* ---------------- 3D realistic rendering (Three.js) ----------------
-   The game logic stays in flat 1440x900 coordinates; this turns it into
+   The game logic stays in flat 2100x1250 coordinates; this turns it into
    a 3D stadium: x -> field length, y -> field width, jump z -> height.
    If WebGL or the Three.js CDN is unavailable, draw2D() is the fallback. */
 const S3 = 0.1;                                   // logical px -> 3D units
@@ -1059,7 +1059,7 @@ function spot(x, y, r) {
 function buildGoal(sideX, dirOut, color) {
   const g = new THREE.Group();
   const postMat = mat(0xf5f5f5, 0.35, 0.15);
-  const topY = 5.9, depth = 3.6;
+  const topY = 9.6, depth = 5.2;   // tall, deep, big goals
   const zA = Z3(GOAL_Y), zB = Z3(GOAL_Y + GOAL_H);
   for (const z of [zA, zB]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, topY, 18), postMat);
@@ -1123,12 +1123,12 @@ function buildStadium() {
   spot(W / 2, H / 2, 6);
   for (const s of [0, 1]) {
     const gx = s ? fx2 : fx, dir = s ? -1 : 1;
-    for (const [bw, bh] of [[180, 400], [72, 200]]) {
+    for (const [bw, bh] of [[260, 580], [105, 290]]) {
       lineStrip(gx, H / 2 - bh / 2, gx + dir * bw, H / 2 - bh / 2);
       lineStrip(gx, H / 2 + bh / 2, gx + dir * bw, H / 2 + bh / 2);
       lineStrip(gx + dir * bw, H / 2 - bh / 2, gx + dir * bw, H / 2 + bh / 2);
     }
-    spot(gx + dir * 130, H / 2, 5);
+    spot(gx + dir * 190, H / 2, 5);
   }
   buildGoal(fx, -1, 0x1565d8);
   buildGoal(fx2, 1, 0xd8232a);
@@ -1158,8 +1158,8 @@ function buildStadium() {
     b.position.set(x, 1.05, z); b.rotation.y = rotY;
     b.castShadow = true; scene3.add(b);
   };
-  for (let x = -68; x <= 68; x += 15.4) { board(x, -46, 0); board(x, 46, Math.PI); }
-  for (let z = -34; z <= 34; z += 15.4) { board(-78, z, Math.PI / 2); board(78, z, -Math.PI / 2); }
+  for (let x = -99; x <= 99; x += 15.4) { board(x, -66, 0); board(x, 66, Math.PI); }
+  for (let z = -50; z <= 50; z += 15.4) { board(-113, z, Math.PI / 2); board(113, z, -Math.PI / 2); }
 
   // stands with crowd + roofs (far side and both ends; near side low so camera sees)
   const crowd = crowdTexture();
@@ -1181,13 +1181,13 @@ function buildStadium() {
     g.position.set(x, 0, z); g.rotation.y = rotY;
     scene3.add(g);
   };
-  stand(170, 0, -62, 0, 15);
-  stand(115, -94, 0, Math.PI / 2, 13);
-  stand(115, 94, 0, -Math.PI / 2, 13);
+  stand(245, 0, -88, 0, 18);
+  stand(165, -136, 0, Math.PI / 2, 15);
+  stand(165, 136, 0, -Math.PI / 2, 15);
   // no near stand: it would block the perfectly-side camera
 
   // floodlights
-  for (const [x, z] of [[-82, -52], [82, -52], [-82, 52], [82, 52]]) {
+  for (const [x, z] of [[-119, -75], [119, -75], [-119, 75], [119, 75]]) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 27, 10), mat(0x555f6e, 0.6, 0.4));
     pole.position.set(x, 13.5, z); pole.castShadow = true; scene3.add(pole);
     const head = box(4.6, 2.6, 0.5, mat(0x222831, 0.6), x, 27.6, z);
@@ -1616,7 +1616,7 @@ function init3D() {
   });
   scene3.fog = new THREE.Fog(0xcfe8ff, 150, 320);
   camera3 = new THREE.PerspectiveCamera(44, W / H, 0.1, 600);
-  camera3.position.set(0, 30, 124);          // perfectly sideways: dead-center, straight across
+  camera3.position.set(0, 42, 178);          // perfectly sideways: dead-center, straight across
   camera3.lookAt(0, 2, 0);
 
   scene3.add(new THREE.HemisphereLight(0xcfe8ff, 0x2e7d3a, 0.85));
@@ -1792,7 +1792,7 @@ function draw3D(dt) {
     return true;
   });
   // perfectly sideways camera: fixed dead-center, looking straight across
-  camera3.position.set(0, 30, 124);
+  camera3.position.set(0, 42, 178);
   camera3.lookAt(0, 2, 0);
   renderer3.render(scene3, camera3);
   updateBanner();
