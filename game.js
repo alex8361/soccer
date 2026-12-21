@@ -59,10 +59,18 @@ function newPlayer(i) {
     kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0, aim: i === 0 ? 0 : Math.PI, strafe: 0, rainbowCd: 0, flickT: 0, slideT: 0, slideCd: 0, slideDir: 0, fallT: 0,
   };
 }
+function newGoalie(i) {
+  return {
+    x: i === 0 ? FIELD.x + 58 : FIELD.x + FIELD.w - 58,
+    y: H / 2, vx: 0, vy: 0, dir: i === 0 ? 0 : Math.PI, aim: i === 0 ? 0 : Math.PI,
+    runPhase: 0, moving: false, strafe: 0, z: 0, vz: 0, kickT: 0, flickT: 0, slideT: 0, fallT: 0, saveT: 0,
+  };
+}
 let game = null;
 function resetGame(keepScore) {
   game = {
     players: [newPlayer(0), newPlayer(1)],
+    goalies: [newGoalie(0), newGoalie(1)],   // automatic, one in front of each goal
     ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, spin: 0, z: 0, vz: 0, trail: 0 },
     score: keepScore && game ? game.score : [0, 0],
     timeLeft: keepScore && game ? game.timeLeft : GAME_SECONDS,
@@ -226,6 +234,30 @@ function checkSlideHits(i) {
   }
 }
 
+function stepGoalies(dt) {
+  const b = game.ball;
+  game.goalies.forEach((g, i) => {
+    if (g.saveT > 0) g.saveT -= dt;
+    const inMyHalf = i === 0 ? b.x < W / 2 : b.x > W / 2;
+    // track the ball across the goal mouth; patrol side to side when it's far
+    const patrol = H / 2 + Math.sin(performance.now() / 1400 + i * 2.1) * (GOAL_H / 2 - 55);
+    const targetY = clamp(inMyHalf ? b.y : patrol, GOAL_Y + 42, GOAL_Y + GOAL_H - 42);
+    const dy = targetY - g.y;
+    const speed = inMyHalf ? 330 : 190;
+    g.vy = clamp(dy * 6, -speed, speed);
+    g.y += g.vy * dt;
+    g.moving = Math.abs(g.vy) > 26;
+    g.strafe = g.moving ? Math.sign(g.vy) : 0;    // sidestepping across the goal
+    if (g.moving) g.runPhase += dt * 12;
+    // step out a little when the ball gets close
+    const distBall = Math.hypot(b.x - g.x, b.y - g.y);
+    const homeX = i === 0 ? FIELD.x + 58 : FIELD.x + FIELD.w - 58;
+    const outX = homeX + (i === 0 ? 1 : -1) * (distBall < 330 ? 42 : 0);
+    g.vx = (outX - g.x) * 4;
+    g.x += g.vx * dt;
+  });
+}
+
 function stepBall(dt) {
   const b = game.ball;
   if ((b.z || 0) > 0 || (b.vz || 0) > 0) {
@@ -266,6 +298,20 @@ function stepBall(dt) {
         const dot = b.vx * nx + b.vy * ny;
         if (dot < 0) { b.vx -= 1.8 * dot * nx; b.vy -= 1.8 * dot * ny; beep(900, 0.08, "square", 0.05); }
       }
+    }
+  }
+  // goalie saves: block shots in front of the goal (rainbow over them works)
+  for (let i = 0; i < 2; i++) {
+    const g = game.goalies[i];
+    if ((b.z || 0) > 72) continue;
+    const dx = b.x - g.x, dy = b.y - g.y, d = Math.hypot(dx, dy);
+    const min = 34 + BALL_R;
+    if (d > 0 && d < min) {
+      const out = i === 0 ? 1 : -1;
+      b.x = g.x + (dx / d) * min; b.y = g.y + (dy / d) * min;
+      b.vx = out * 560;                              // punched away from goal
+      b.vy = (dy / d) * 430 + g.vy * 0.4;
+      if (g.saveT <= 0) { g.saveT = 0.6; g.kickT = 0.34; beep(240, 0.16, "triangle", 0.2); }
     }
   }
   // dribbling: a player close to a slow ball keeps it at their feet with
@@ -368,6 +414,7 @@ function simulate(dt) {
     a.x -= nx * push; a.y -= ny * push;
     b.x += nx * push; b.y += ny * push;
   }
+  stepGoalies(dt);
   stepBall(dt);
 }
 
@@ -465,8 +512,8 @@ function drawGoal(x, side, color) {
 }
 
 function drawPlayer(p, i) {
-  const jersey = i === 0 ? "#1565d8" : "#d8232a";
-  const shorts = i === 0 ? "#0d3f86" : "#7d1015";
+  const jersey = i >= 2 ? (i === 2 ? "#ffd83d" : "#22c55e") : (i === 0 ? "#1565d8" : "#d8232a");
+  const shorts = i >= 2 ? "#151515" : (i === 0 ? "#0d3f86" : "#7d1015");
   const groundY = p.y;
   const lift = p.z || 0;
   p = Object.assign({}, p, { y: p.y - lift });   // body rises, shadow stays
@@ -499,7 +546,7 @@ function drawPlayer(p, i) {
   ctx.fillStyle = "#fff";
   ctx.font = "900 19px system-ui, sans-serif";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(String(i + 1), p.x, p.y - 6);
+  ctx.fillText(i >= 2 ? "1" : String(i + 1), p.x, p.y - 6);
   // head, looking the way they run
   const hx = p.x + Math.cos(p.dir) * 7, hy = p.y - 4 + Math.sin(p.dir) * 7;
   ctx.fillStyle = "#f2c094";
@@ -520,7 +567,7 @@ function drawPlayer(p, i) {
   // name (on the grass, under the shadow)
   ctx.font = "700 14px system-ui, sans-serif";
   ctx.fillStyle = "rgba(0,0,0,.45)";
-  const label = names[i];
+  const label = i >= 2 ? "GOALIE" : names[i];
   const tw = ctx.measureText(label).width;
   ctx.fillRect(p.x - tw / 2 - 6, groundY + PLAYER_R + 6, tw + 12, 20);
   ctx.fillStyle = "#fff";
@@ -568,6 +615,8 @@ function drawConfetti(dt) {
 
 function draw2D(dt) {
   drawField();
+  drawPlayer(game.goalies[0], 2);
+  drawPlayer(game.goalies[1], 3);
   drawPlayer(game.players[0], 0);
   drawPlayer(game.players[1], 1);
   drawBall(game.ball);
@@ -848,6 +897,7 @@ function sendState() {
     names,
     state: {
       players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, rainbowCd: p.rainbowCd, flickT: p.flickT, slideT: p.slideT, fallT: p.fallT, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
+      goalies: game.goalies.map((g) => ({ x: g.x, y: g.y, strafe: g.strafe, moving: g.moving, runPhase: g.runPhase, kickT: g.kickT })),
       ball: { x: game.ball.x, y: game.ball.y, z: game.ball.z || 0, trail: game.ball.trail || 0, spin: game.ball.spin },
       score: game.score, timeLeft: game.timeLeft,
       phase: game.phase, scorer: game.scorer,
@@ -867,6 +917,11 @@ function applyGuestState(dt) {
     p.z = sp.z || 0; p.kickT = sp.kickT || 0; p.strafe = sp.strafe || 0; p.moving = sp.moving;
     p.rainbowCd = sp.rainbowCd || 0; p.flickT = sp.flickT || 0; p.slideT = sp.slideT || 0; p.fallT = sp.fallT || 0;
     p.dir = sp.dir; p.moving = sp.moving; p.runPhase = sp.runPhase;
+  });
+  (s.goalies || []).forEach((sg, i) => {
+    const g = game.goalies[i];
+    g.x += (sg.x - g.x) * t; g.y += (sg.y - g.y) * t;
+    g.strafe = sg.strafe || 0; g.moving = sg.moving; g.runPhase = sg.runPhase || 0; g.kickT = sg.kickT || 0;
   });
   game.ball.x += (s.ball.x - game.ball.x) * t;
   game.ball.y += (s.ball.y - game.ball.y) * t;
@@ -891,7 +946,7 @@ const S3 = 0.1;                                   // logical px -> 3D units
 const X3 = (x) => (x - W / 2) * S3;
 const Z3 = (y) => (y - H / 2) * S3;
 let renderer3 = null, scene3 = null, camera3 = null, failed3 = false;
-let players3 = [], ball3 = null, arrow3 = null, confetti3 = [];
+let players3 = [], goalies3 = [], ball3 = null, arrow3 = null, confetti3 = [];
 let prevBall3 = null, flags3 = [];
 
 function canvasTexture(w, h, drawFn) {
@@ -1265,10 +1320,11 @@ function sponsorTexture(text) {
 }
 
 function buildPlayer3(i) {
-  const blue = i === 0;
-  const jerseyCss = blue ? "#1565d8" : "#d8232a";
-  const jerseyDark = blue ? "#0f4da8" : "#a8151d";
-  const shortsCss = blue ? "#0d2f66" : "#5e0d12";
+  const blue = i % 2 === 0;
+  const goalie = i >= 2;
+  const jerseyCss = goalie ? (blue ? "#ffd83d" : "#22c55e") : (blue ? "#1565d8" : "#d8232a");
+  const jerseyDark = goalie ? (blue ? "#d9a400" : "#15803d") : (blue ? "#0f4da8" : "#a8151d");
+  const shortsCss = goalie ? "#151515" : (blue ? "#0d2f66" : "#5e0d12");
   const skinCss = blue ? "#eebd93" : "#b97a52";
   const hairC = blue ? 0x2a1a0c : 0x111111;
   const skin = new THREE.MeshStandardMaterial({ map: skinTexture(skinCss), roughness: 0.58 });
@@ -1309,7 +1365,7 @@ function buildPlayer3(i) {
   body.add(maker);
   const num = new THREE.Mesh(
     new THREE.PlaneGeometry(1.05, 1.05),
-    new THREE.MeshStandardMaterial({ map: numberTexture(i + 1, jerseyCss), roughness: 0.78 })
+    new THREE.MeshStandardMaterial({ map: numberTexture(goalie ? 1 : i + 1, jerseyCss), roughness: 0.78 })
   );
   num.rotation.y = -Math.PI / 2;
   num.position.set(-0.66, 4.55, 0);
@@ -1635,6 +1691,7 @@ function init3D() {
 
   buildStadium();
   players3 = [buildPlayer3(0), buildPlayer3(1)];
+  goalies3 = [buildPlayer3(2), buildPlayer3(3)];   // yellow / green goalie kits
   ball3 = new THREE.Mesh(
     new THREE.SphereGeometry(BALL_R * S3 * 0.88, 36, 28),
     new THREE.MeshStandardMaterial({ map: soccerBallTexture(), roughness: 0.42 })
@@ -1714,7 +1771,7 @@ function animatePlayer3(root, p, i, now) {
       arm.elbow.rotation.z = -0.55 - Math.max(0, phase) * 0.5 * swingAmp;
     }
   });
-  setSpriteName(u.label, names[i], i === 0 ? "rgba(21,101,216,.92)" : "rgba(216,35,42,.92)");
+  setSpriteName(u.label, i >= 2 ? "GOALIE" : names[i], i >= 2 ? "rgba(20,20,20,.92)" : (i === 0 ? "rgba(21,101,216,.92)" : "rgba(216,35,42,.92)"));
 }
 
 function burstConfetti3(x) {
@@ -1750,6 +1807,8 @@ function draw3D(dt) {
   const now = performance.now();
   animatePlayer3(players3[0], game.players[0], 0, now);
   animatePlayer3(players3[1], game.players[1], 1, now);
+  animatePlayer3(goalies3[0], game.goalies[0], 2, now);
+  animatePlayer3(goalies3[1], game.goalies[1], 3, now);
   // ball position + rolling rotation from its movement
   const bx = X3(game.ball.x), bz = Z3(game.ball.y);
   ball3.position.set(bx, BALL_R * S3 * 0.88 + (game.ball.z || 0) * S3, bz);
