@@ -138,3 +138,16 @@ button.big:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.
 #game3d { z-index: 1; }
 #game { z-index: 2; }
 #banner, #overlay { z-index: 3; }
+
+#cooldowns { display: flex; gap: 12px; margin: 2px 0 8px; flex-wrap: wrap; justify-content: center; }
+.rainbow-pill {
+  font-weight: 800; font-size: 14px; padding: 5px 14px; border-radius: 999px;
+  background: rgba(255,255,255,.16); color: #fff; border: 2px solid rgba(255,255,255,.35);
+}
+.rainbow-pill.ready { background: linear-gradient(90deg,#ff5d5d,#ffd83d,#7dff8a,#4da3ff); color: #222; border-color: #fff; }
+#btn-rainbow {
+  width: 72px; height: 72px; border-radius: 50%; border: none; cursor: pointer;
+  background: linear-gradient(135deg,#ff5d5d,#ffd83d,#7dff8a,#4da3ff);
+  font-size: 30px; touch-action: none; box-shadow: 0 6px 0 rgba(0,0,0,.35);
+}
+#btn-rainbow:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.35); }

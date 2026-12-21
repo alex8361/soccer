@@ -44,24 +44,25 @@ let confetti = [];
 let guestTarget = null;      // latest state from host (guest smooths toward it)
 let sendTimer = 0, inputTimer = 0;
 
-const blankInput = () => ({ up: false, down: false, left: false, right: false, kick: false, jump: false, sprint: false });
+const blankInput = () => ({ up: false, down: false, left: false, right: false, kick: false, jump: false, rainbow: false, sprint: false });
 let inputs = [blankInput(), blankInput()];   // what each player is pressing
 let prevKick = [false, false];
 let prevJump = [false, false];
+let prevRainbow = [false, false];
 
 function newPlayer(i) {
   return {
     x: i === 0 ? FIELD.x + 150 : FIELD.x + FIELD.w - 150,
     y: H / 2, vx: 0, vy: 0,
     dir: i === 0 ? 0 : Math.PI,   // facing angle
-    kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0, aim: i === 0 ? 0 : Math.PI, strafe: 0,
+    kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0, aim: i === 0 ? 0 : Math.PI, strafe: 0, rainbowCd: 0, flickT: 0,
   };
 }
 let game = null;
 function resetGame(keepScore) {
   game = {
     players: [newPlayer(0), newPlayer(1)],
-    ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, spin: 0 },
+    ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, spin: 0, z: 0, vz: 0, trail: 0 },
     score: keepScore && game ? game.score : [0, 0],
     timeLeft: keepScore && game ? game.timeLeft : GAME_SECONDS,
     phase: "play",          // play | goal | over
@@ -70,6 +71,7 @@ function resetGame(keepScore) {
   };
   prevKick = [false, false];
   prevJump = [false, false];
+  prevRainbow = [false, false];
   updateScoreboard();
 }
 resetGame(false);
@@ -133,6 +135,8 @@ function stepPlayer(p, inp, dt) {
   }
   if (p.kickCd > 0) p.kickCd -= dt;
   if (p.kickT > 0) p.kickT -= dt;
+  if (p.flickT > 0) p.flickT -= dt;
+  if (p.rainbowCd > 0) p.rainbowCd = Math.max(0, p.rainbowCd - dt);
 }
 
 function tryKick(i) {
@@ -140,27 +144,53 @@ function tryKick(i) {
   if (p.kickCd > 0) return;
   const d = Math.hypot(b.x - p.x, b.y - p.y);
   const airborne = p.z > 26;
+  if ((b.z || 0) > 55 && !(airborne && Math.abs((b.z || 0) - p.z) < 85)) return;
   if (d > PLAYER_R + BALL_R + (airborne ? 30 : 18)) return;
   p.kickCd = 0.35;
   p.kickT = 0.34;   // drives the 3D kick animation
   const power = airborne ? 940 : 760;   // a header flies faster!
   if (airborne) beep(520, 0.14, "triangle", 0.16);
+  if ((b.z || 0) > 20) { b.vz = -120; b.trail = 0; }
   const aim = p.aim == null ? p.dir : p.aim;
   b.vx = Math.cos(aim) * power + p.vx * 0.35;
   b.vy = Math.sin(aim) * power + p.vy * 0.35;
   sndKick();
 }
 
+const RAINBOW_COOLDOWN = 30;
+function tryRainbow(i) {
+  const p = game.players[i], b = game.ball;
+  if (p.rainbowCd > 0 || (b.z || 0) > 30) return;
+  const d = Math.hypot(b.x - p.x, b.y - p.y);
+  if (d > PLAYER_R + BALL_R + 20) return;
+  p.rainbowCd = RAINBOW_COOLDOWN;
+  p.flickT = 0.55;
+  p.kickT = 0.34;
+  p.kickCd = 0.4;
+  const aim = p.aim == null ? p.dir : p.aim;
+  b.vx = Math.cos(aim) * 170 + p.vx * 0.3;   // arcs forward over the opponent
+  b.vy = Math.sin(aim) * 170 + p.vy * 0.3;
+  b.vz = 650;
+  b.trail = 1.3;
+  [660, 880, 1100, 1320].forEach((f, k) => beep(f, 0.16, "triangle", 0.13, k * 0.07));
+}
+
 function stepBall(dt) {
   const b = game.ball;
+  if ((b.z || 0) > 0 || (b.vz || 0) > 0) {
+    b.z += b.vz * dt;
+    b.vz -= 1020 * dt;
+    if (b.z <= 0) { b.z = 0; b.vz = Math.abs(b.vz) > 240 ? -b.vz * 0.42 : 0; }
+  }
+  if (b.trail > 0) b.trail -= dt;
   b.x += b.vx * dt;
   b.y += b.vy * dt;
-  const friction = Math.pow(0.32, dt);        // grass slows the ball
+  const friction = Math.pow((b.z || 0) > 12 ? 0.86 : 0.32, dt);   // air vs grass
   b.vx *= friction; b.vy *= friction;
   if (Math.hypot(b.vx, b.vy) < 6) { b.vx = 0; b.vy = 0; }
   b.spin += Math.hypot(b.vx, b.vy) * dt / BALL_R;
 
-  const inGoalMouth = b.y > GOAL_Y + 6 && b.y < GOAL_Y + GOAL_H - 6;
+  const inGoalMouth = (b.z || 0) < 95 && b.y > GOAL_Y + 6 && b.y < GOAL_Y + GOAL_H - 6;
   // top / bottom walls
   if (b.y < FIELD.y + BALL_R) { b.y = FIELD.y + BALL_R; b.vy = Math.abs(b.vy) * 0.72; }
   if (b.y > FIELD.y + FIELD.h - BALL_R) { b.y = FIELD.y + FIELD.h - BALL_R; b.vy = -Math.abs(b.vy) * 0.72; }
@@ -190,6 +220,7 @@ function stepBall(dt) {
   // players dribble / block the ball
   for (const p of game.players) {
     if (p.z > 38) continue;   // jumped clean over the ball
+    if ((b.z || 0) > 28 || (b.vz || 0) > 220) continue;   // rainbow flick rising / overhead
     const dx = b.x - p.x, dy = b.y - p.y;
     const d = Math.hypot(dx, dy), min = PLAYER_R + BALL_R;
     if (d > 0 && d < min) {
@@ -214,12 +245,15 @@ function goalScored(scorer) {
 
 function kickoff() {
   const score = game.score, timeLeft = game.timeLeft;
+  const cds = game.players.map((pl) => pl.rainbowCd);
   game.players = [newPlayer(0), newPlayer(1)];
-  game.ball = { x: W / 2, y: H / 2, vx: 0, vy: 0, spin: 0 };
+  game.players.forEach((pl, i) => { pl.rainbowCd = cds[i]; });
+  game.ball = { x: W / 2, y: H / 2, vx: 0, vy: 0, spin: 0, z: 0, vz: 0, trail: 0 };
   game.score = score; game.timeLeft = timeLeft;
   game.phase = "play"; game.scorer = -1;
   prevKick = [false, false];
   prevJump = [false, false];
+  prevRainbow = [false, false];
 }
 
 function simulate(dt) {
@@ -244,6 +278,8 @@ function simulate(dt) {
     stepPlayer(pl, inputs[i], dt);
     if (inputs[i].kick && !prevKick[i]) tryKick(i);
     prevKick[i] = inputs[i].kick;
+    if (inputs[i].rainbow && !prevRainbow[i]) tryRainbow(i);
+    prevRainbow[i] = inputs[i].rainbow;
   }
   // players bump into each other
   const [a, b] = game.players;
@@ -283,6 +319,11 @@ function cpuThink(dt) {
   const distBall = Math.hypot(b.x - me.x, b.y - me.y);
   const aligned = me.x > b.x - 6;                            // ball is goal-side of me
   if (distBall < 86 && Math.hypot(b.vx, b.vy) > 430 && me.z === 0) inp.jump = true;
+  const oppDist = Math.hypot(game.players[0].x - me.x, game.players[0].y - me.y);
+  if (me.rainbowCd <= 0 && distBall < PLAYER_R + BALL_R + 16 && oppDist < 150 && Math.random() < dt * 0.55) {
+    me.aim = Math.PI;   // flick it over you, toward your goal
+    inp.rainbow = true;
+  }
   if (distBall < PLAYER_R + BALL_R + 14 && aligned) {
     // face the goal before kicking
     me.aim = Math.atan2(targetGoal.y - me.y, targetGoal.x - me.x);
@@ -406,6 +447,7 @@ function drawPlayer(p, i) {
 function drawBall(b) {
   ctx.fillStyle = "rgba(0,0,0,.28)";
   ctx.beginPath(); ctx.ellipse(b.x, b.y + BALL_R - 1, BALL_R * 0.95, 6, 0, 0, Math.PI * 2); ctx.fill();
+  b = Object.assign({}, b, { y: b.y - (b.z || 0) });
   ctx.fillStyle = "#fff";
   ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.stroke();
@@ -469,6 +511,15 @@ function updateScoreboard() {
   $("#name-blue").textContent = names[0];
   $("#name-red").textContent = names[1];
   $("#clock").textContent = fmtClock(game.timeLeft);
+  for (let i = 0; i < 2; i++) {
+    const pill = $(i === 0 ? "#rainbow-blue" : "#rainbow-red");
+    if (!pill) continue;
+    const cd = game.players[i].rainbowCd || 0;
+    pill.textContent = cd > 0
+      ? "🌈 " + names[i] + " rainbow in " + Math.ceil(cd) + "s"
+      : "🌈 " + names[i] + " rainbow ready (C)";
+    pill.classList.toggle("ready", cd <= 0);
+  }
 }
 function showOverlay(show) { $("#overlay").classList.toggle("hidden", !show); }
 function setStatus(t) { $("#status").textContent = t || ""; }
@@ -531,12 +582,12 @@ function refreshInputs(sendNow) {
     inputs[0] = {
       up: k.has("w") || k.has("W"), down: k.has("s") || k.has("S"),
       left: k.has("a") || k.has("A"), right: k.has("d") || k.has("D"),
-      kick: k.has("f") || k.has("F"), jump: k.has("g") || k.has("G"), sprint: k.has("Shift"),
+      kick: k.has("f") || k.has("F"), jump: k.has("g") || k.has("G"), rainbow: k.has("h") || k.has("H"), sprint: k.has("Shift"),
     };
     inputs[1] = {
       up: k.has("ArrowUp"), down: k.has("ArrowDown"),
       left: k.has("ArrowLeft"), right: k.has("ArrowRight"),
-      kick: k.has("/") || k.has("Enter"), jump: k.has(".") || k.has(","), sprint: k.has("Shift"),
+      kick: k.has("/") || k.has("Enter"), jump: k.has("."), rainbow: k.has(","), sprint: k.has("Shift"),
     };
   } else if (mode === "host" || mode === "cpu" || mode === "guest") {
     const mine = {
@@ -546,6 +597,7 @@ function refreshInputs(sendNow) {
       right: k.has("ArrowRight") || k.has("d") || k.has("D") || touch.right,
       kick: k.has("x") || k.has("X") || k.has("k") || k.has("K") || touch.kick,
       jump: k.has(" ") || touch.jump,
+      rainbow: k.has("c") || k.has("C") || k.has("v") || k.has("V") || touch.rainbow,
       sprint: k.has("Shift"),
     };
     inputs[myIndex] = mine;
@@ -562,6 +614,10 @@ document.querySelectorAll(".dpad-btn").forEach((btn) => {
   btn.addEventListener("pointerleave", off);
   btn.addEventListener("pointercancel", off);
 });
+const rainbowBtn = $("#btn-rainbow");
+rainbowBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); touch.rainbow = true; refreshInputs(true); });
+["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
+  rainbowBtn.addEventListener(ev, (e) => { e.preventDefault(); touch.rainbow = false; refreshInputs(true); }));
 const jumpBtn = $("#btn-jump");
 jumpBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); touch.jump = true; refreshInputs(true); });
 ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
@@ -703,8 +759,8 @@ function sendState() {
     t: "state",
     names,
     state: {
-      players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
-      ball: { x: game.ball.x, y: game.ball.y, spin: game.ball.spin },
+      players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, rainbowCd: p.rainbowCd, flickT: p.flickT, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
+      ball: { x: game.ball.x, y: game.ball.y, z: game.ball.z || 0, trail: game.ball.trail || 0, spin: game.ball.spin },
       score: game.score, timeLeft: game.timeLeft,
       phase: game.phase, scorer: game.scorer,
     },
@@ -721,11 +777,12 @@ function applyGuestState(dt) {
     p.x += (sp.x - p.x) * t;
     p.y += (sp.y - p.y) * t;
     p.z = sp.z || 0; p.kickT = sp.kickT || 0; p.strafe = sp.strafe || 0; p.moving = sp.moving;
+    p.rainbowCd = sp.rainbowCd || 0; p.flickT = sp.flickT || 0;
     p.dir = sp.dir; p.moving = sp.moving; p.runPhase = sp.runPhase;
   });
   game.ball.x += (s.ball.x - game.ball.x) * t;
   game.ball.y += (s.ball.y - game.ball.y) * t;
-  game.ball.spin = s.ball.spin;
+  game.ball.spin = s.ball.spin; game.ball.z = s.ball.z || 0; game.ball.trail = s.ball.trail || 0;
   if (s.score[0] !== lastScore[0] || s.score[1] !== lastScore[1]) {
     if (s.phase === "goal") { sndGoal(); burstConfetti(s.scorer === 0 ? FIELD.x + FIELD.w : FIELD.x); }
     lastScore = s.score.slice();
@@ -1039,7 +1096,7 @@ function buildStadium() {
   stand(118, 0, -44, 0, 13);
   stand(80, -66, 0, Math.PI / 2, 11);
   stand(80, 66, 0, -Math.PI / 2, 11);
-  stand(118, 0, 47, Math.PI, 5);            // low near stand, below camera
+  // no near stand: it would block the perfectly-side camera
 
   // floodlights
   for (const [x, z] of [[-56, -36], [56, -36], [-56, 36], [56, 36]]) {
@@ -1136,6 +1193,7 @@ function buildPlayer3(i) {
 
   const root = new THREE.Group();          // at ground, faces +X locally
   const body = new THREE.Group();          // leans / twists / bobs
+  // realistic human body proportions; only the head is oversized
   root.add(body);
 
   /* ---- torso: lathe profile (waist -> chest -> shoulders), jersey fabric ---- */
@@ -1196,7 +1254,8 @@ function buildPlayer3(i) {
   neck.position.y = 5.78; neck.castShadow = true;
   body.add(neck);
   const headG = new THREE.Group();
-  headG.position.y = 6.38;
+  headG.position.y = 6.42;
+  headG.scale.set(1.58, 1.68, 1.58);       // bigger pro-player head on a realistic body
   const skull = ball_(0.62, skin, 0, 0.05, 0);
   skull.scale.set(0.94, 1.08, 0.88);
   headG.add(skull);
@@ -1237,29 +1296,85 @@ function buildPlayer3(i) {
   const lipTop = ball_(0.13, lipMat, 0.52, -0.42, 0); lipTop.scale.set(0.55, 0.42, 1.5);
   const lipBot = ball_(0.14, lipMat, 0.5, -0.52, 0); lipBot.scale.set(0.55, 0.5, 1.35);
   headG.add(lipTop, lipBot);
-  // hair: shaped cap + fringe strands; bun (blue) / mohawk + beard (red)
-  const hairMat = mat(hairC, 0.94);
-  const hair = ball_(0.66, hairMat, -0.09, 0.3, 0);
-  hair.scale.set(0.96, 0.82, 0.92);
+  /* Professional-player heads:
+     Blue = slicked-back hair, skin fade, headband, trimmed beard.
+     Red  = curly top, skin fade, goatee, gold earring. */
+  const hairMat = mat(hairC, 0.92);
+  const fadeMat = mat(blue ? 0x4a3421 : 0x2b2b2b, 0.95);
+  // skin-fade sides (shorter, lighter hair low on the head)
+  for (const s of [1, -1]) {
+    const fade = ball_(0.6, fadeMat, -0.08, 0.16, 0.3 * s);
+    fade.scale.set(0.92, 0.78, 0.62);
+    headG.add(fade);
+  }
+  const hair = ball_(0.66, hairMat, -0.1, 0.34, 0);
+  hair.scale.set(0.96, 0.8, 0.9);
   headG.add(hair);
-  for (let k = -2; k <= 2; k++) {
-    const strand = ball_(0.17, hairMat, 0.42 - Math.abs(k) * 0.05, 0.52 - Math.abs(k) * 0.06, k * 0.2);
-    strand.scale.set(1.25, 0.55, 0.8);
-    headG.add(strand);
-  }
+  // stubble speckle over the jaw
+  const stubbleTex = canvasTexture(128, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = "rgba(30,20,14,.55)";
+    for (let i = 0; i < 2400; i++) g.fillRect(Math.random() * w, Math.random() * h, 1.6, 1.6);
+  });
+  const stubble = new THREE.Mesh(
+    new THREE.SphereGeometry(0.55, 24, 18),
+    new THREE.MeshStandardMaterial({ map: stubbleTex, transparent: true, roughness: 0.95 })
+  );
+  stubble.position.set(0.13, -0.36, 0);
+  stubble.scale.set(0.88, 0.74, 0.84);
+  headG.add(stubble);
+  headG.add(lipTop, lipBot);
   if (blue) {
-    headG.add(ball_(0.3, hairMat, -0.58, 0.58, 0));                       // bun
-    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.06, 8, 18), mat(0xffd83d, 0.6));
-    tie.position.set(-0.44, 0.5, 0); tie.rotation.y = Math.PI / 2.4;
-    headG.add(tie);
-  } else {
-    const mohawk = box(1.05, 0.5, 0.2, hairMat, -0.04, 0.86, 0);
-    headG.add(mohawk);
-    const beard = ball_(0.5, hairMat, 0.14, -0.44, 0);
-    beard.scale.set(0.82, 0.72, 0.86);
+    // slicked-back strands sweeping from hairline to crown
+    for (let k = -3; k <= 3; k++) {
+      const strand = ball_(0.16, hairMat, 0.16 - Math.abs(k) * 0.03, 0.66 - Math.abs(k) * 0.055, k * 0.17);
+      strand.scale.set(2.6, 0.5, 0.72);
+      strand.rotation.z = 0.34;
+      headG.add(strand);
+    }
+    // headband
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.11, 10, 30), mat(0x0d2f66, 0.8));
+    band.rotation.x = Math.PI / 2 - 0.18;
+    band.position.set(-0.02, 0.42, 0);
+    band.scale.set(0.96, 0.9, 1);
+    headG.add(band);
+    const bandStripe = new THREE.Mesh(new THREE.TorusGeometry(0.61, 0.035, 8, 30), white);
+    bandStripe.rotation.copy(band.rotation);
+    bandStripe.position.copy(band.position);
+    bandStripe.scale.copy(band.scale);
+    headG.add(bandStripe);
+    // trimmed full beard around jaw and chin
+    const beard = ball_(0.52, hairMat, 0.1, -0.46, 0);
+    beard.scale.set(0.84, 0.68, 0.88);
     headG.add(beard);
-    headG.add(lipTop, lipBot);                                            // lips back on top of beard
+    headG.add(lipTop, lipBot);
+  } else {
+    // curly top: cluster of tight curls
+    for (let i = 0; i < 34; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 0.42;
+      const curl = ball_(0.13 + Math.random() * 0.07, hairMat,
+        -0.05 + Math.cos(a) * r, 0.72 + Math.random() * 0.24 - r * 0.32, Math.sin(a) * r * 1.05);
+      headG.add(curl);
+    }
+    // goatee: mustache + chin beard
+    const mustache = ball_(0.16, hairMat, 0.52, -0.34, 0);
+    mustache.scale.set(0.55, 0.42, 1.7);
+    headG.add(mustache);
+    const goatee = ball_(0.3, hairMat, 0.34, -0.62, 0);
+    goatee.scale.set(0.8, 0.95, 0.78);
+    headG.add(goatee);
+    headG.add(lipTop, lipBot);
+    // gold earring
+    const earring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.09, 0.028, 8, 18),
+      mat(0xffc933, 0.3, 0.85)
+    );
+    earring.position.set(-0.04, -0.2, 0.62);
+    headG.add(earring);
   }
+  // eye shine
+  for (const s of [1, -1]) headG.add(ball_(0.022, white, 0.64, 0.19, 0.26 * s));
   body.add(headG);
 
   /* ---- arms: deltoid, bicep, tapered forearm, hand with fingers ---- */
@@ -1372,9 +1487,9 @@ function buildPlayer3(i) {
     body.add(hip);
     legs.push({ hip, knee, side: s });
   }
-  root.scale.setScalar(1.38);
+  root.scale.setScalar(1.24);
   const label = nameSprite();
-  label.position.y = 8.35;
+  label.position.y = 8.7;
   root.add(label);
   root.userData = { body, headG, arms, legs, label };
   scene3.add(root);
@@ -1412,9 +1527,9 @@ function init3D() {
     g.fillStyle = grad; g.fillRect(0, 0, w, h);
   });
   scene3.fog = new THREE.Fog(0xcfe8ff, 150, 320);
-  camera3 = new THREE.PerspectiveCamera(43, W / H, 0.1, 600);
-  camera3.position.set(0, 30, 94);          // sideways broadcast view
-  camera3.lookAt(0, 1.5, -3);
+  camera3 = new THREE.PerspectiveCamera(44, W / H, 0.1, 600);
+  camera3.position.set(0, 23, 97);          // perfectly sideways: dead-center, straight across
+  camera3.lookAt(0, 2, 0);
 
   scene3.add(new THREE.HemisphereLight(0xcfe8ff, 0x2e7d3a, 0.85));
   const sun = new THREE.DirectionalLight(0xfff2d9, 1.65);
@@ -1459,6 +1574,7 @@ function animatePlayer3(root, p, i, now) {
   u.body.position.y = running ? Math.abs(Math.cos(p.runPhase)) * 0.22 : Math.sin(now / 480 + i * 2) * 0.05;
   u.body.rotation.z = airborne ? -0.08 : -(running ? 0.13 + speed / 2600 : 0.02);
   u.body.rotation.x = (p.strafe || 0) * 0.16;
+  if (p.flickT > 0) u.body.rotation.y += (1 - p.flickT / 0.55) * Math.PI * 2;   // flick spin
   u.body.rotation.y = (running ? swing * 0.16 : 0) + (p.kickT > 0 ? -0.35 * Math.sin((1 - p.kickT / 0.34) * Math.PI) : 0);
   const toBall = Math.atan2(game.ball.y - p.y, game.ball.x - p.x);
   let headTurn = toBall - p.dir;
@@ -1532,7 +1648,15 @@ function draw3D(dt) {
   animatePlayer3(players3[1], game.players[1], 1, now);
   // ball position + rolling rotation from its movement
   const bx = X3(game.ball.x), bz = Z3(game.ball.y);
-  ball3.position.set(bx, BALL_R * S3 * 0.88, bz);
+  ball3.position.set(bx, BALL_R * S3 * 0.88 + (game.ball.z || 0) * S3, bz);
+  if ((game.ball.trail || 0) > 0 && (game.ball.z || 0) > 12) {
+    const cols = [0xff5d5d, 0xffd83d, 0x7dff8a, 0x4da3ff, 0xff9ff3];
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8),
+      new THREE.MeshBasicMaterial({ color: cols[Math.floor(now / 60) % cols.length], transparent: true, opacity: 0.85 }));
+    m.position.copy(ball3.position);
+    m.userData = { vx: 0, vy: -1.5, vz: 0, rx: 0, rz: 0, life: 0.55 };
+    scene3.add(m); confetti3.push(m);
+  }
   if (prevBall3 && dt > 0) {
     const dx = bx - prevBall3.x, dz = bz - prevBall3.z;
     const dist = Math.hypot(dx, dz);
@@ -1563,10 +1687,9 @@ function draw3D(dt) {
     m.rotation.z += m.userData.rz * dt;
     return true;
   });
-  // gentle broadcast camera that leans toward the ball
-  const targetX = bx * 0.16;
-  camera3.position.x += (targetX - camera3.position.x) * Math.min(1, dt * 2.2);
-  camera3.lookAt(bx * 0.1, 1.5, -3);
+  // perfectly sideways camera: fixed dead-center, looking straight across
+  camera3.position.set(0, 23, 97);
+  camera3.lookAt(0, 2, 0);
   renderer3.render(scene3, camera3);
   updateBanner();
 }
