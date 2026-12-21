@@ -268,7 +268,31 @@ function stepBall(dt) {
       }
     }
   }
-  // players dribble / block the ball
+  // dribbling: a player close to a slow ball keeps it at their feet with
+  // little touches in whatever direction they move — left, right, and
+  // up/down the field (sidestepping) too
+  if ((b.z || 0) <= 28 && (b.vz || 0) <= 220 && Math.hypot(b.vx, b.vy) < 400) {
+    let owner = null, ownerD = 1e9;
+    for (const p of game.players) {
+      if (p.z > 38 || p.fallT > 0 || p.slideT > 0 || p.kickT > 0) continue;
+      const d = Math.hypot(b.x - p.x, b.y - p.y);
+      if (d < PLAYER_R + BALL_R + 26 && d < ownerD) { owner = p; ownerD = d; }
+    }
+    if (owner) {
+      const sp = Math.hypot(owner.vx, owner.vy);
+      if (sp > 24) {
+        const sprinting = sp > 300;
+        const ahead = PLAYER_R + BALL_R + (sprinting ? 22 : 7);  // sprint = bigger touches
+        const tx = owner.x + (owner.vx / sp) * ahead;
+        const ty = owner.y + (owner.vy / sp) * ahead;
+        b.vx = owner.vx + (tx - b.x) * 9;
+        b.vy = owner.vy + (ty - b.y) * 9;
+      } else {
+        b.vx *= 0.72; b.vy *= 0.72;   // settle at the feet when standing
+      }
+    }
+  }
+  // players block the ball
   for (const p of game.players) {
     if (p.z > 38) continue;   // jumped clean over the ball
     if ((b.z || 0) > 28 || (b.vz || 0) > 220) continue;   // rainbow flick rising / overhead
