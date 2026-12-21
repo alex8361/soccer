@@ -54,7 +54,7 @@ function newPlayer(i) {
     x: i === 0 ? FIELD.x + 150 : FIELD.x + FIELD.w - 150,
     y: H / 2, vx: 0, vy: 0,
     dir: i === 0 ? 0 : Math.PI,   // facing angle
-    kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0,
+    kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0, aim: i === 0 ? 0 : Math.PI, strafe: 0,
   };
 }
 let game = null;
@@ -101,9 +101,20 @@ function stepPlayer(p, inp, dt) {
   let dy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
   const len = Math.hypot(dx, dy);
   p.moving = len > 0;
+  p.strafe = 0;
   if (len > 0) {
     dx /= len; dy /= len;
-    p.dir = Math.atan2(dy, dx);
+    p.aim = Math.atan2(dy, dx);            // kicks can still aim 8 ways
+    if (dx !== 0) {
+      const target = dx > 0 ? 0 : Math.PI; // face left or right (side profile)
+      let turn = target - p.dir;
+      while (turn > Math.PI) turn -= Math.PI * 2;
+      while (turn < -Math.PI) turn += Math.PI * 2;
+      p.dir += Math.max(-dt * 14, Math.min(dt * 14, turn));
+    } else {
+      p.strafe = dy;                       // pure Up/Down = sidestep sideways
+    }
+    if (dx !== 0 && dy !== 0) p.strafe = dy * 0.6;
     p.runPhase += dt * (inp.sprint ? 16 : 11);
   }
   const speed = inp.sprint ? 355 : 255;
@@ -134,8 +145,9 @@ function tryKick(i) {
   p.kickT = 0.34;   // drives the 3D kick animation
   const power = airborne ? 940 : 760;   // a header flies faster!
   if (airborne) beep(520, 0.14, "triangle", 0.16);
-  b.vx = Math.cos(p.dir) * power + p.vx * 0.35;
-  b.vy = Math.sin(p.dir) * power + p.vy * 0.35;
+  const aim = p.aim == null ? p.dir : p.aim;
+  b.vx = Math.cos(aim) * power + p.vx * 0.35;
+  b.vy = Math.sin(aim) * power + p.vy * 0.35;
   sndKick();
 }
 
@@ -273,7 +285,7 @@ function cpuThink(dt) {
   if (distBall < 86 && Math.hypot(b.vx, b.vy) > 430 && me.z === 0) inp.jump = true;
   if (distBall < PLAYER_R + BALL_R + 14 && aligned) {
     // face the goal before kicking
-    me.dir = Math.atan2(targetGoal.y - me.y, targetGoal.x - me.x);
+    me.aim = Math.atan2(targetGoal.y - me.y, targetGoal.x - me.x);
     inp.kick = true;
   }
   inputs[1] = inp;
@@ -691,7 +703,7 @@ function sendState() {
     t: "state",
     names,
     state: {
-      players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
+      players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
       ball: { x: game.ball.x, y: game.ball.y, spin: game.ball.spin },
       score: game.score, timeLeft: game.timeLeft,
       phase: game.phase, scorer: game.scorer,
@@ -708,7 +720,7 @@ function applyGuestState(dt) {
     const p = game.players[i];
     p.x += (sp.x - p.x) * t;
     p.y += (sp.y - p.y) * t;
-    p.z = sp.z || 0; p.kickT = sp.kickT || 0;
+    p.z = sp.z || 0; p.kickT = sp.kickT || 0; p.strafe = sp.strafe || 0; p.moving = sp.moving;
     p.dir = sp.dir; p.moving = sp.moving; p.runPhase = sp.runPhase;
   });
   game.ball.x += (s.ball.x - game.ball.x) * t;
@@ -858,7 +870,7 @@ function nameSprite() {
   const tex = new THREE.CanvasTexture(c);
   tex.encoding = THREE.sRGBEncoding;
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  spr.scale.set(7.2, 1.8, 1);
+  spr.scale.set(5.6, 1.4, 1);
   spr.userData = { canvas: c, tex, shown: "" };
   return spr;
 }
@@ -944,13 +956,13 @@ function buildGoal(sideX, dirOut, color) {
 function buildStadium() {
   // ground: pitch + darker apron
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(122, 82),
+    new THREE.PlaneGeometry(150, 104),
     new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.95 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene3.add(ground);
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(190, 140), mat(0x1e6b34, 1));
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(420, 320), mat(0x1e6b34, 1));
   apron.rotation.x = -Math.PI / 2; apron.position.y = -0.06;
   apron.receiveShadow = true;
   scene3.add(apron);
@@ -1360,7 +1372,7 @@ function buildPlayer3(i) {
     body.add(hip);
     legs.push({ hip, knee, side: s });
   }
-  root.scale.setScalar(1.12);
+  root.scale.setScalar(1.38);
   const label = nameSprite();
   label.position.y = 8.35;
   root.add(label);
@@ -1400,8 +1412,8 @@ function init3D() {
     g.fillStyle = grad; g.fillRect(0, 0, w, h);
   });
   scene3.fog = new THREE.Fog(0xcfe8ff, 150, 320);
-  camera3 = new THREE.PerspectiveCamera(40, W / H, 0.1, 500);
-  camera3.position.set(0, 27, 79);          // sideways broadcast view
+  camera3 = new THREE.PerspectiveCamera(43, W / H, 0.1, 600);
+  camera3.position.set(0, 30, 94);          // sideways broadcast view
   camera3.lookAt(0, 1.5, -3);
 
   scene3.add(new THREE.HemisphereLight(0xcfe8ff, 0x2e7d3a, 0.85));
@@ -1446,6 +1458,7 @@ function animatePlayer3(root, p, i, now) {
   const swingAmp = running ? Math.min(1, 0.45 + speed / 420) : 0;
   u.body.position.y = running ? Math.abs(Math.cos(p.runPhase)) * 0.22 : Math.sin(now / 480 + i * 2) * 0.05;
   u.body.rotation.z = airborne ? -0.08 : -(running ? 0.13 + speed / 2600 : 0.02);
+  u.body.rotation.x = (p.strafe || 0) * 0.16;
   u.body.rotation.y = (running ? swing * 0.16 : 0) + (p.kickT > 0 ? -0.35 * Math.sin((1 - p.kickT / 0.34) * Math.PI) : 0);
   const toBall = Math.atan2(game.ball.y - p.y, game.ball.x - p.x);
   let headTurn = toBall - p.dir;
@@ -1466,6 +1479,8 @@ function animatePlayer3(root, p, i, now) {
       leg.hip.rotation.z = -phase * 0.95 * swingAmp;
       leg.knee.rotation.z = Math.max(0, -phase) * 1.05 * swingAmp + 0.06;
     }
+    leg.hip.rotation.x = (p.strafe || 0) * (li === 0 ? 1 : -1) *
+      (0.3 + 0.28 * Math.sin(p.runPhase)) * (running ? 1 : 0);
   });
   u.arms.forEach((arm, ai) => {
     const phase = swing * (ai === 0 ? -1 : 1);
