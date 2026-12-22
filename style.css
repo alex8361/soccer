@@ -203,3 +203,11 @@ button.big:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.
   background: #fff; color: #14301c; border-radius: 5px; padding: 1px 6px;
   font-size: 12.5px; box-shadow: 0 2px 0 rgba(0,0,0,.45);
 }
+
+#btn-dribble {
+  width: 82px; height: 82px; border-radius: 50%; border: none; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #ffe9a8, #ff8c1a);
+  color: #5c2e00; font-size: 14px; font-weight: 900; touch-action: none;
+  box-shadow: 0 6px 0 rgba(0,0,0,.35);
+}
+#btn-dribble:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.35); }
