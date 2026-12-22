@@ -35,7 +35,10 @@ const PEER_OPTS = {
 };
 
 /* ---------------- state ---------------- */
-let mode = "menu";           // menu | host | guest | cpu | local
+let mode = "menu";
+let difficulty = "easy";   // easy | normal | hard (vs Computer)
+const DIFF_COINS = { easy: 30, normal: 50, hard: 80 };
+function oppGoalH() { return mode === "cpu" && difficulty === "hard" ? 225 : GOAL_H; }           // menu | host | guest | cpu | local
 let peer = null, conn = null, roomCode = "";
 let myIndex = 0;             // 0 = blue (left), 1 = red (right)
 let names = ["Blue", "Red"];
@@ -172,17 +175,23 @@ function newGoalie(i) {
     runPhase: 0, moving: false, strafe: 0, z: 0, vz: 0, kickT: 0, flickT: 0, slideT: 0, fallT: 0, saveT: 0,
   };
 }
-function newDefender(i) {
+function newDefender(i, slot) {
   const d = newGoalie(i);
-  d.x = i === 0 ? FIELD.x + 260 : FIELD.x + FIELD.w - 260;   // on the bigger box line
+  d.team = i; d.slot = slot || 0;
+  d.x = i === 0 ? FIELD.x + 260 : FIELD.x + FIELD.w - (slot ? 150 : 260);   // bigger box line; 2nd defender on small box line
   return d;
+}
+function makeDefenders() {
+  const list = [newDefender(0, 0), newDefender(1, 0)];
+  if (mode === "cpu" && difficulty !== "easy") list.push(newDefender(1, 1));   // opponent gets 2 defenders
+  return list;
 }
 let game = null;
 function resetGame(keepScore) {
   game = {
     players: [newPlayer(0), newPlayer(1)],
     goalies: [newGoalie(0), newGoalie(1)],   // automatic, one in front of each goal
-    defenders: [newDefender(0), newDefender(1)],  // pace on the bigger box line
+    defenders: makeDefenders(),  // pace on the bigger box line
     ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, spin: 0, z: 0, vz: 0, trail: 0, owner: -1 },  // owner: first touch keeps it; only steal/slide wins it back
     score: keepScore && game ? game.score : [0, 0],
     timeLeft: keepScore && game ? game.timeLeft : GAME_SECONDS,
@@ -388,8 +397,9 @@ function stepGoalies(dt) {
   game.goalies.forEach((g, i) => {
     if (g.saveT > 0) g.saveT -= dt;
     // patrol side to side across the goal mouth at all times, never stopping
-    const patrol = H / 2 + Math.sin(goalieT / 0.8 + i * 2.1) * (GOAL_H / 2 - 42);
-    const targetY = clamp(patrol, GOAL_Y + 42, GOAL_Y + GOAL_H - 42);
+    const gh = i === 1 ? oppGoalH() : GOAL_H;
+    const patrol = H / 2 + Math.sin(goalieT / 0.8 + i * 2.1) * (gh / 2 - 42);
+    const targetY = clamp(patrol, H / 2 - gh / 2 + 42, H / 2 + gh / 2 - 42);
     const dy = targetY - g.y;
     g.vy = clamp(dy * 5, -320, 320);   // fast pacing goalies
     g.y += g.vy * dt;
@@ -414,7 +424,7 @@ function stepGoalies(dt) {
     g.moving = Math.abs(g.vy) > 8;
     g.strafe = g.moving ? Math.sign(g.vy) : 0;
     if (g.moving) g.runPhase += dt * 13;
-    g.x = i === 0 ? FIELD.x + 260 : FIELD.x + FIELD.w - 260;
+    g.x = g.team === 0 ? FIELD.x + 260 : FIELD.x + FIELD.w - (g.slot ? 150 : 260);
   });
 }
 
@@ -473,24 +483,26 @@ function stepBall(dt) {
   if (Math.hypot(b.vx, b.vy) < 6) { b.vx = 0; b.vy = 0; }
   b.spin += Math.hypot(b.vx, b.vy) * dt / BALL_R;
 
-  const inGoalMouth = (b.z || 0) < 95 && b.y > GOAL_Y + 6 && b.y < GOAL_Y + GOAL_H - 6;
+  const mouthL = (b.z || 0) < 95 && b.y > GOAL_Y + 6 && b.y < GOAL_Y + GOAL_H - 6;
+  const oh = oppGoalH();
+  const mouthR = (b.z || 0) < 95 && b.y > H / 2 - oh / 2 + 6 && b.y < H / 2 + oh / 2 - 6;
   // top / bottom walls
   if (b.y < FIELD.y + BALL_R) { b.y = FIELD.y + BALL_R; b.vy = Math.abs(b.vy) * 0.72; }
   if (b.y > FIELD.y + FIELD.h - BALL_R) { b.y = FIELD.y + FIELD.h - BALL_R; b.vy = -Math.abs(b.vy) * 0.72; }
   // left / right: goal or bounce
   if (b.x < FIELD.x + BALL_R) {
-    if (inGoalMouth) {
+    if (mouthL) {
       if (b.x < FIELD.x - 26) return goalScored(1);
     } else { b.x = FIELD.x + BALL_R; b.vx = Math.abs(b.vx) * 0.72; }
   }
   if (b.x > FIELD.x + FIELD.w - BALL_R) {
-    if (inGoalMouth) {
+    if (mouthR) {
       if (b.x > FIELD.x + FIELD.w + 26) return goalScored(0);
     } else { b.x = FIELD.x + FIELD.w - BALL_R; b.vx = -Math.abs(b.vx) * 0.72; }
   }
   // goal posts
-  for (const px of [FIELD.x, FIELD.x + FIELD.w]) {
-    for (const py of [GOAL_Y, GOAL_Y + GOAL_H]) {
+  for (const [px, ph] of [[FIELD.x, GOAL_H], [FIELD.x + FIELD.w, oppGoalH()]]) {
+    for (const py of [H / 2 - ph / 2, H / 2 + ph / 2]) {
       const dx = b.x - px, dy = b.y - py, d = Math.hypot(dx, dy);
       if (d > 0 && d < BALL_R + 7) {
         const nx = dx / d, ny = dy / d;
@@ -501,9 +513,8 @@ function stepBall(dt) {
     }
   }
   // goalie + defender blocks (rainbow over them works)
-  for (let i = 0; i < 4; i++) {
-    const g = i < 2 ? game.goalies[i] : game.defenders[i - 2];
-    const side = i % 2;
+  const blockers = game.goalies.map((g, i) => [g, i]).concat((game.defenders || []).map((g) => [g, g.team]));
+  for (const [g, side] of blockers) {
     if ((b.z || 0) > 72) continue;
     const dx = b.x - g.x, dy = b.y - g.y, d = Math.hypot(dx, dy);
     const min = 34 + BALL_R;
@@ -662,9 +673,9 @@ function cpuThink(dt) {
   if (game.phase !== "play") { inputs[1] = blankInput(); return; }
   cpuTimer -= dt;
   if (cpuTimer > 0) return;          // slow reactions: only rethinks a few times a second
-  cpuTimer = 0.38;
+  cpuTimer = difficulty === "hard" ? 0.22 : difficulty === "normal" ? 0.3 : 0.38;
   const inp = blankInput();
-  if (Math.random() < 0.3) {         // often just wanders instead of chasing perfectly
+  if (Math.random() < (difficulty === "hard" ? 0.12 : difficulty === "normal" ? 0.2 : 0.3)) {
     cpuWander = { x: me.x + (Math.random() - 0.5) * 520, y: me.y + (Math.random() - 0.5) * 420 };
   } else cpuWander = null;
   // Aim: get behind the ball (on the right side of it), then shoot left.
@@ -675,7 +686,7 @@ function cpuThink(dt) {
   const behindY = b.y - (gy / gl) * (PLAYER_R + BALL_R - 4);
   const ballComingFast = b.vx > 260 && b.x > W * 0.55;
   let tx = cpuWander ? cpuWander.x : behindX, ty = cpuWander ? cpuWander.y : behindY;
-  if (ballComingFast && Math.random() < 0.4) { tx = b.x + 30; ty = b.y; }  // usually too slow to block
+  if (ballComingFast && Math.random() < (difficulty === "hard" ? 0.75 : difficulty === "normal" ? 0.55 : 0.4)) { tx = b.x + 30; ty = b.y; }
   const dx = tx - me.x, dy = ty - me.y;
   if (dx < -8) inp.left = true; else if (dx > 8) inp.right = true;
   if (dy < -8) inp.up = true; else if (dy > 8) inp.down = true;
@@ -695,7 +706,7 @@ function cpuThink(dt) {
   }
   if (distBall < PLAYER_R + BALL_R + 14 && aligned && Math.random() < 0.55) {
     // sloppy aim: often kicks wide of your goal
-    me.aim = Math.atan2(targetGoal.y - me.y, targetGoal.x - me.x) + (Math.random() - 0.5) * 0.85;
+    me.aim = Math.atan2(targetGoal.y - me.y, targetGoal.x - me.x) + (Math.random() - 0.5) * (difficulty === "hard" ? 0.4 : difficulty === "normal" ? 0.6 : 0.85);
     inp.kick = true;
   }
   inputs[1] = inp;
@@ -856,8 +867,7 @@ function draw2D(dt) {
   drawField();
   drawPlayer(game.goalies[0], 2);
   drawPlayer(game.goalies[1], 3);
-  drawPlayer(game.defenders[0], 4);
-  drawPlayer(game.defenders[1], 5);
+  (game.defenders || []).forEach((d) => drawPlayer(d, d.team === 0 ? 4 : 5));
   drawPlayer(game.players[0], 0);
   drawPlayer(game.players[1], 1);
   drawBall(game.ball);
@@ -923,7 +933,7 @@ function showEnd() {
   let coinMsg = "";
   if (!coinsAwarded && a !== b && (mode === "local" || (a > b ? 0 : 1) === myIndex)) {
     coinsAwarded = true;
-    storeState.coins += 50;
+    storeState.coins += mode === "cpu" ? DIFF_COINS[difficulty] : 50;
     saveStore();
     coinMsg = "<br>🪙 <b>+50 coins!</b> You now have <b>" + storeState.coins + "</b> coins — spend them in the Store.";
   }
@@ -981,7 +991,7 @@ function refreshInputs(sendNow) {
       right: k.has("ArrowRight") || k.has("d") || k.has("D") || touch.right,
       kick: k.has("x") || k.has("X") || k.has("k") || k.has("K") || touch.kick,
       jump: k.has(" ") || touch.jump,
-      rainbow: k.has("c") || k.has("C") || k.has("v") || k.has("V") || k.has("e") || k.has("E") || touch.rainbow,
+      rainbow: k.has("c") || k.has("C") || k.has("e") || k.has("E") || touch.rainbow,
       slide: false,
       dribble: k.has("v") || k.has("V") || k.has("b") || k.has("B") || touch.dribble,
       steal: k.has("r") || k.has("R") || k.has("f") || k.has("F") || touch.steal,
@@ -1188,6 +1198,7 @@ function applyGuestState(dt) {
     g.x += (sg.x - g.x) * t; g.y += (sg.y - g.y) * t;
     g.strafe = sg.strafe || 0; g.moving = sg.moving; g.runPhase = sg.runPhase || 0; g.kickT = sg.kickT || 0;
   });
+  if (s.defenders && game.defenders.length !== s.defenders.length) game.defenders = s.defenders.map((sg, i) => newDefender(i === 0 ? 0 : 1, i > 1 ? 1 : 0));
   (s.defenders || []).forEach((sg, i) => {
     const g = game.defenders[i];
     g.x += (sg.x - g.x) * t; g.y += (sg.y - g.y) * t;
@@ -1216,7 +1227,7 @@ const S3 = 0.1;                                   // logical px -> 3D units
 const X3 = (x) => (x - W / 2) * S3;
 const Z3 = (y) => (y - H / 2) * S3;
 let renderer3 = null, scene3 = null, camera3 = null, failed3 = false;
-let players3 = [], goalies3 = [], defenders3 = [], ball3 = null, arrow3 = null, confetti3 = [], flagMats3 = [], celebFlag3 = null, celebFlagMat3 = null;
+let players3 = [], goalies3 = [], defenders3 = [], ball3 = null, arrow3 = null, confetti3 = [], flagMats3 = [], celebFlag3 = null, celebFlagMat3 = null, goals3 = [];
 let prevBall3 = null, flags3 = [];
 
 function canvasTexture(w, h, drawFn) {
@@ -1422,6 +1433,7 @@ function buildGoal(sideX, dirOut, color) {
   topNet.position.set(dirOut * depth / 2, topY - 0.2, (zA + zB) / 2); g.add(topNet);
   g.position.x = X3(sideX);
   scene3.add(g);
+  return g;
 }
 
 function buildStadium() {
@@ -1456,8 +1468,7 @@ function buildStadium() {
     }
     spot(gx + dir * 190, H / 2, 5);
   }
-  buildGoal(fx, -1, 0x1565d8);
-  buildGoal(fx2, 1, 0xd8232a);
+  goals3 = [buildGoal(fx, -1, 0x1565d8), buildGoal(fx2, 1, 0xd8232a)];
 
   // corner flags
   for (const [cx, cy] of [[fx, fy], [fx2, fy], [fx, fy2], [fx2, fy2]]) {
@@ -2152,7 +2163,7 @@ function init3D() {
   buildBackdrop();
   players3 = [buildPlayer3(0), buildPlayer3(1)];
   goalies3 = [buildPlayer3(2), buildPlayer3(3)];   // yellow / green goalie kits
-  defenders3 = [buildPlayer3(4), buildPlayer3(5)]; // team-kit defenders, number 4
+  defenders3 = [buildPlayer3(4), buildPlayer3(5), buildPlayer3(5)]; // defender pool (extra for Normal/Hard)
   ball3 = new THREE.Mesh(
     new THREE.SphereGeometry(BALL_R * S3 * 0.88, 36, 28),
     new THREE.MeshStandardMaterial({ map: soccerBallTexture(), roughness: 0.42 })
@@ -2302,8 +2313,12 @@ function draw3D(dt) {
   }
   animatePlayer3(goalies3[0], game.goalies[0], 2, now);
   animatePlayer3(goalies3[1], game.goalies[1], 3, now);
-  animatePlayer3(defenders3[0], game.defenders[0], 4, now);
-  animatePlayer3(defenders3[1], game.defenders[1], 5, now);
+  defenders3.forEach((m, di) => {
+    const d = (game.defenders || [])[di];
+    m.visible = !!d;
+    if (d) animatePlayer3(m, d, d.team === 0 ? 4 : 5, now);
+  });
+  if (goals3[1]) goals3[1].scale.z = oppGoalH() / GOAL_H;   // Hard: smaller opponent goal
   // ball position + rolling rotation from its movement
   const bx = X3(game.ball.x), bz = Z3(game.ball.y);
   ball3.position.set(bx, BALL_R * S3 * 0.88 + (game.ball.z || 0) * S3, bz);
@@ -2380,7 +2395,7 @@ function applyPlayers() {
   players3.forEach((p) => scene3.remove(p));
   defenders3.forEach((p) => scene3.remove(p));
   players3 = [buildPlayer3(0), buildPlayer3(1)];
-  defenders3 = [buildPlayer3(4), buildPlayer3(5)];
+  defenders3 = [buildPlayer3(4), buildPlayer3(5), buildPlayer3(5)];
 }
 function applyMove() {
   specialMoves[myIndex] = storeState.equip.moves;
@@ -2450,11 +2465,18 @@ $("#btn-create").addEventListener("click", createOnline);
 $("#btn-join").addEventListener("click", () => joinOnline($("#join-code").value));
 $("#join-code").addEventListener("keydown", (e) => { if (e.key === "Enter") joinOnline($("#join-code").value); });
 $("#btn-cpu").addEventListener("click", () => {
-  teardownPeer(); mode = "cpu"; myIndex = 0;
-  specialMoves = [storeState.equip.moves, "rainbow"]; applyMove();
-  names = [myName(), "Computer"];
-  startMatch();
+  $("#difficulty").classList.toggle("hidden");
 });
+for (const diff of ["easy", "normal", "hard"]) {
+  $("#btn-diff-" + diff).addEventListener("click", () => {
+    difficulty = diff;
+    teardownPeer(); mode = "cpu"; myIndex = 0;
+    specialMoves = [storeState.equip.moves, "rainbow"]; applyMove();
+    names = [myName(), "Computer (" + diff + ")"];
+    $("#difficulty").classList.add("hidden");
+    startMatch();
+  });
+}
 $("#btn-local").addEventListener("click", () => {
   teardownPeer(); mode = "local"; myIndex = 0;
   specialMoves = [storeState.equip.moves, storeState.equip.moves]; applyMove();
