@@ -151,7 +151,7 @@ function stepPlayer(p, inp, dt) {
     if (dx !== 0 && dy !== 0) p.strafe = dy * 0.6;
     p.runPhase += dt * (inp.sprint ? 16 : 11);
   }
-  const speed = inp.sprint ? 355 : 255;
+  const speed = 300;   // both players always run at exactly the same speed
   const accel = 2400;
   p.vx += (dx * speed - p.vx) * Math.min(1, accel * dt / speed);
   p.vy += (dy * speed - p.vy) * Math.min(1, accel * dt / speed);
