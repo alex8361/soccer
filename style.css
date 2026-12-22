@@ -204,3 +204,31 @@ button.big:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.
   box-shadow: 0 6px 0 rgba(0,0,0,.35);
 }
 #btn-dribble:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+
+#coins { background: rgba(0,0,0,.45); border: 2px solid #ffd83d; color: #ffd83d;
+  font-weight: 900; font-size: 17px; padding: 4px 14px; border-radius: 999px; }
+#btn-store { background: linear-gradient(180deg,#ffd83d,#ff8c1a); border: none; cursor: pointer;
+  font-weight: 900; font-size: 16px; padding: 7px 16px; border-radius: 999px; color: #5c2e00;
+  box-shadow: 0 4px 0 rgba(0,0,0,.35); }
+#btn-store:active { transform: translateY(2px); }
+#store { position: fixed; inset: 0; background: rgba(2,20,8,.78); z-index: 50;
+  display: flex; align-items: center; justify-content: center; padding: 14px; }
+#store-panel { background: #fff; color: #14301c; border-radius: 18px; padding: 18px 20px;
+  width: min(680px, 96vw); max-height: 92vh; overflow-y: auto; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+#store-head { display: flex; align-items: center; gap: 14px; }
+#store-head h2 { flex: 1; }
+#store-coins { font-weight: 900; font-size: 19px; color: #b8860b; }
+#btn-store-close { border: none; background: #eee; width: 36px; height: 36px; border-radius: 50%;
+  font-size: 17px; font-weight: 900; cursor: pointer; }
+.store-note { margin: 6px 0 4px; opacity: .85; }
+#store-panel h3 { margin: 16px 0 8px; }
+.store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.store-item { border: 3px solid #d8e6dc; border-radius: 14px; padding: 10px 8px; text-align: center;
+  background: #f4faf5; }
+.store-item.equipped { border-color: #22c55e; background: #e4f7e9; }
+.store-item .icon { font-size: 34px; line-height: 1.15; }
+.store-item .iname { font-weight: 800; font-size: 14px; margin: 3px 0 7px; }
+.store-item button { border: none; cursor: pointer; font-weight: 900; font-size: 13.5px;
+  padding: 7px 12px; border-radius: 999px; background: #ffd83d; color: #5c2e00; }
+.store-item button:disabled { background: #d9d9d9; color: #888; cursor: default; }
+.store-item.equipped button { background: #22c55e; color: #fff; }

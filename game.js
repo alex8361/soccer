@@ -41,7 +41,65 @@ let myIndex = 0;             // 0 = blue (left), 1 = red (right)
 let names = ["Blue", "Red"];
 let lastScore = [0, 0];
 let confetti = [];
-let guestTarget = null;      // latest state from host (guest smooths toward it)
+let guestTarget = null;
+/* ---------------- coins + store ---------------- */
+const STORE = {
+  balls: [
+    { id: "classic", name: "Classic Ball", icon: "⚽", price: 0, base: "#f8f8f8", patch: "#161616" },
+    { id: "fire", name: "Fire Ball", icon: "🔥", price: 30, base: "#ff7a1a", patch: "#7a1500" },
+    { id: "ice", name: "Ice Ball", icon: "❄️", price: 30, base: "#cdefff", patch: "#1d6fd1" },
+    { id: "rainbow", name: "Rainbow Ball", icon: "🌈", price: 50, base: "#ff9ff3", patch: "#6c2bd9" },
+    { id: "gold", name: "Gold Ball", icon: "🏆", price: 80, base: "#ffd83d", patch: "#8a6d00" },
+    { id: "galaxy", name: "Galaxy Ball", icon: "🌌", price: 100, base: "#1b1040", patch: "#ffd83d" },
+  ],
+  players: [
+    { id: "classic", name: "Blue vs Red", icon: "👕", price: 0,
+      kits: [["#1565d8", "#0f4da8", "#0d2f66"], ["#d8232a", "#a8151d", "#5e0d12"]] },
+    { id: "forest", name: "Green vs Yellow", icon: "🌲", price: 40,
+      kits: [["#16a34a", "#0f7a37", "#083d1e"], ["#ffd83d", "#d9a400", "#5c4a00"]] },
+    { id: "royal", name: "Purple vs Orange", icon: "👑", price: 60,
+      kits: [["#7c3aed", "#5b21b6", "#2e1065"], ["#ff8c1a", "#d96a00", "#5c2e00"]] },
+    { id: "stealth", name: "Black vs Gold", icon: "🕶️", price: 90,
+      kits: [["#1f2937", "#111827", "#000000"], ["#eab308", "#a16207", "#422006"]] },
+    { id: "candy", name: "Pink vs Teal", icon: "🍬", price: 120,
+      kits: [["#ec4899", "#be185d", "#500724"], ["#14b8a6", "#0f766e", "#042f2e"]] },
+  ],
+  backgrounds: [
+    { id: "day", name: "Blue Sky", icon: "☀️", price: 0,
+      sky: ["#1d6fd1", "#3d9be9", "#6fc3f7", "#a5dcff", "#cdefff"], fog: 0xa5dcff },
+    { id: "sunset", name: "Sunset", icon: "🌅", price: 40,
+      sky: ["#3b2a6d", "#8a3b8f", "#e05a7a", "#ff9a5c", "#ffd9a0"], fog: 0xffc9a3 },
+    { id: "night", name: "Night Game", icon: "🌙", price: 60,
+      sky: ["#050914", "#0b1a3a", "#14305e", "#1d4470", "#2a5a8a"], fog: 0x14305e },
+    { id: "snow", name: "Snow Day", icon: "⛄", price: 80,
+      sky: ["#7fb2d9", "#a8cfe8", "#cfe6f5", "#e8f4fb", "#ffffff"], fog: 0xe8f4fb },
+    { id: "desert", name: "Desert", icon: "🏜️", price: 100,
+      sky: ["#2a7ab8", "#5cb8d9", "#a8dcd0", "#f2d492", "#ffe9b3"], fog: 0xf2d492 },
+  ],
+};
+const storeState = (() => {
+  const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+  return {
+    coins: load("soc-coins", 0),
+    owned: load("soc-owned", { balls: ["classic"], players: ["classic"], backgrounds: ["day"] }),
+    equip: load("soc-equip", { balls: "classic", players: "classic", backgrounds: "day" }),
+  };
+})();
+function saveStore() {
+  try {
+    localStorage.setItem("soc-coins", JSON.stringify(storeState.coins));
+    localStorage.setItem("soc-owned", JSON.stringify(storeState.owned));
+    localStorage.setItem("soc-equip", JSON.stringify(storeState.equip));
+  } catch (e) {}
+  const c = $("#coin-count"), sc = $("#store-coin-count");
+  if (c) c.textContent = storeState.coins;
+  if (sc) sc.textContent = storeState.coins;
+}
+function storeItem(cat) {
+  return STORE[cat].find((x) => x.id === storeState.equip[cat]) || STORE[cat][0];
+}
+let coinsAwarded = false;
+      // latest state from host (guest smooths toward it)
 let sendTimer = 0, inputTimer = 0;
 
 const blankInput = () => ({ up: false, down: false, left: false, right: false, kick: false, jump: false, rainbow: false, slide: false, steal: false, dribble: false, sprint: false });
@@ -149,12 +207,16 @@ function stepPlayer(p, inp, dt) {
       p.strafe = dy;                       // pure Up/Down = sidestep sideways
     }
     if (dx !== 0 && dy !== 0) p.strafe = dy * 0.6;
-    p.runPhase += dt * (inp.sprint ? 16 : 11);
+    p.runPhase += dt * 13;   // same leg speed for both
   }
-  const speed = 300;   // both players always run at exactly the same speed
+  const TOP_SPEED = 300;   // hard top speed, identical for both players
   const accel = 2400;
-  p.vx += (dx * speed - p.vx) * Math.min(1, accel * dt / speed);
-  p.vy += (dy * speed - p.vy) * Math.min(1, accel * dt / speed);
+  p.vx += (dx * TOP_SPEED - p.vx) * Math.min(1, accel * dt / TOP_SPEED);
+  p.vy += (dy * TOP_SPEED - p.vy) * Math.min(1, accel * dt / TOP_SPEED);
+  if (p.evadeT <= 0) {     // dribble dash is the only burst, and both players have it
+    const v = Math.hypot(p.vx, p.vy);
+    if (v > TOP_SPEED) { p.vx *= TOP_SPEED / v; p.vy *= TOP_SPEED / v; }
+  }
   p.x += p.vx * dt;
   p.y += p.vy * dt;
   p.x = clamp(p.x, FIELD.x + PLAYER_R - 14, FIELD.x + FIELD.w - PLAYER_R + 14);
@@ -514,7 +576,7 @@ function cpuThink(dt) {
   const dx = tx - me.x, dy = ty - me.y;
   if (dx < -8) inp.left = true; else if (dx > 8) inp.right = true;
   if (dy < -8) inp.up = true; else if (dy > 8) inp.down = true;
-  inp.sprint = Math.hypot(dx, dy) > 190;
+  inp.sprint = false;   // computer gets no speed boost
   const distBall = Math.hypot(b.x - me.x, b.y - me.y);
   const aligned = me.x > b.x - 6;                            // ball is goal-side of me
   if (distBall < 86 && Math.hypot(b.vx, b.vy) > 430 && me.z === 0) inp.jump = true;
@@ -751,9 +813,16 @@ function showMenu(msg) {
 
 function showEnd() {
   const [a, b] = game.score;
+  let coinMsg = "";
+  if (!coinsAwarded && a !== b && (mode === "local" || (a > b ? 0 : 1) === myIndex)) {
+    coinsAwarded = true;
+    storeState.coins += 10;
+    saveStore();
+    coinMsg = "<br>🪙 <b>+10 coins!</b> You now have <b>" + storeState.coins + "</b> coins — spend them in the Store.";
+  }
   const title = a === b ? "🤝 It's a tie!" : "🏆 " + names[a > b ? 0 : 1] + " wins!";
   $("#panel-title").textContent = title;
-  $("#panel-msg").innerHTML = "Final score: <b>" + names[0] + " " + a + " — " + b + " " + names[1] + "</b>";
+  $("#panel-msg").innerHTML = "Final score: <b>" + names[0] + " " + a + " — " + b + " " + names[1] + "</b>" + coinMsg;
   $("#menu-buttons").classList.add("hidden");
   $("#name-row").classList.add("hidden");
   $("#lobby").classList.add("hidden");
@@ -764,6 +833,7 @@ function showEnd() {
 }
 
 function startMatch() {
+  coinsAwarded = false;
   resetGame(false);
   showOverlay(false);
   playingUI(true);
@@ -1117,9 +1187,10 @@ function netTexture() {
   return tex;
 }
 function soccerBallTexture() {
+  const ball = storeItem("balls");
   return canvasTexture(512, 256, (g, w, h) => {
-    g.fillStyle = "#f8f8f8"; g.fillRect(0, 0, w, h);
-    g.fillStyle = "#161616";
+    g.fillStyle = ball.base; g.fillRect(0, 0, w, h);
+    g.fillStyle = ball.patch;
     const pent = (cx, cy, r, rot) => {
       g.beginPath();
       for (let i = 0; i < 5; i++) {
@@ -1547,9 +1618,10 @@ function sponsorTexture(text) {
 function buildPlayer3(i) {
   const blue = i % 2 === 0;
   const goalie = i >= 2;
-  const jerseyCss = goalie ? (blue ? "#ffd83d" : "#22c55e") : (blue ? "#1565d8" : "#d8232a");
-  const jerseyDark = goalie ? (blue ? "#d9a400" : "#15803d") : (blue ? "#0f4da8" : "#a8151d");
-  const shortsCss = goalie ? "#151515" : (blue ? "#0d2f66" : "#5e0d12");
+  const kit = storeItem("players").kits[blue ? 0 : 1];
+  const jerseyCss = goalie ? (blue ? "#ffd83d" : "#22c55e") : kit[0];
+  const jerseyDark = goalie ? (blue ? "#d9a400" : "#15803d") : kit[1];
+  const shortsCss = goalie ? "#151515" : kit[2];
   const skinCss = blue ? "#eebd93" : "#b97a52";
   const hairC = blue ? 0x2a1a0c : 0x111111;
   const skin = new THREE.MeshStandardMaterial({ map: skinTexture(skinCss), roughness: 0.58 });
@@ -1888,16 +1960,7 @@ function init3D() {
   renderer3.toneMappingExposure = 1.12;
 
   scene3 = new THREE.Scene();
-  scene3.background = canvasTexture(16, 256, (g, w, h) => {
-    const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#1d6fd1");
-    grad.addColorStop(0.38, "#3d9be9");
-    grad.addColorStop(0.66, "#6fc3f7");
-    grad.addColorStop(0.86, "#a5dcff");
-    grad.addColorStop(1, "#cdefff");
-    g.fillStyle = grad; g.fillRect(0, 0, w, h);
-  });
-  scene3.fog = new THREE.Fog(0xa5dcff, 150, 320);
+  applyBackground();
   camera3 = new THREE.PerspectiveCamera(44, W / H, 0.1, 600);
   camera3.position.set(0, 42, 178);          // perfectly sideways: dead-center, straight across
   camera3.lookAt(0, 2, 0);
@@ -2091,6 +2154,65 @@ function draw(dt) {
 }
 
 /* ---------------- buttons ---------------- */
+function applyBackground() {
+  if (!scene3 || typeof THREE === "undefined") return;
+  const bg = storeItem("backgrounds");
+  scene3.background = canvasTexture(16, 256, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, bg.sky[0]);
+    grad.addColorStop(0.38, bg.sky[1]);
+    grad.addColorStop(0.66, bg.sky[2]);
+    grad.addColorStop(0.86, bg.sky[3]);
+    grad.addColorStop(1, bg.sky[4]);
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  });
+  scene3.fog = new THREE.Fog(bg.fog, 150, 320);
+}
+function applyBall() {
+  if (ball3) { ball3.material.map = soccerBallTexture(); ball3.material.needsUpdate = true; }
+}
+function applyPlayers() {
+  if (!scene3 || !players3.length) return;
+  players3.forEach((p) => scene3.remove(p));
+  players3 = [buildPlayer3(0), buildPlayer3(1)];
+}
+function renderStore() {
+  saveStore();
+  for (const cat of ["balls", "players", "backgrounds"]) {
+    const box = $("#store-" + cat);
+    box.innerHTML = "";
+    for (const item of STORE[cat]) {
+      const owned = storeState.owned[cat].includes(item.id);
+      const equipped = storeState.equip[cat] === item.id;
+      const div = document.createElement("div");
+      div.className = "store-item" + (equipped ? " equipped" : "");
+      const btn = document.createElement("button");
+      btn.textContent = equipped ? "✓ Using" : owned ? "Use" : "🪙 " + item.price;
+      btn.disabled = equipped || (!owned && storeState.coins < item.price);
+      btn.addEventListener("click", () => {
+        if (!owned) {
+          if (storeState.coins < item.price) return;
+          storeState.coins -= item.price;
+          storeState.owned[cat].push(item.id);
+          beep(880, 0.12, "triangle", 0.16); beep(1320, 0.16, "triangle", 0.14, 0.09);
+        }
+        storeState.equip[cat] = item.id;
+        saveStore();
+        if (cat === "balls") applyBall();
+        if (cat === "players") applyPlayers();
+        if (cat === "backgrounds") applyBackground();
+        renderStore();
+      });
+      div.innerHTML = '<div class="icon">' + item.icon + '</div><div class="iname">' + item.name + "</div>";
+      div.appendChild(btn);
+      box.appendChild(div);
+    }
+  }
+}
+$("#btn-store").addEventListener("click", () => { renderStore(); $("#store").classList.remove("hidden"); });
+$("#btn-store-close").addEventListener("click", () => $("#store").classList.add("hidden"));
+$("#store").addEventListener("click", (e) => { if (e.target.id === "store") $("#store").classList.add("hidden"); });
+saveStore();
 $("#btn-create").addEventListener("click", createOnline);
 $("#btn-join").addEventListener("click", () => joinOnline($("#join-code").value));
 $("#join-code").addEventListener("keydown", (e) => { if (e.key === "Enter") joinOnline($("#join-code").value); });
