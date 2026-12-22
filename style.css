@@ -176,13 +176,6 @@ button.big:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.
 }
 #btn-rainbow:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.35); }
 
-#btn-slide {
-  width: 76px; height: 76px; border-radius: 50%; border: none; cursor: pointer;
-  background: radial-gradient(circle at 35% 30%, #ffd1dc, #ff5d8f);
-  color: #5e0a2a; font-size: 16px; font-weight: 900; touch-action: none;
-  box-shadow: 0 6px 0 rgba(0,0,0,.35);
-}
-#btn-slide:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.35); }
 
 #btn-steal {
   width: 76px; height: 76px; border-radius: 50%; border: none; cursor: pointer;

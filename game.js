@@ -528,10 +528,6 @@ function cpuThink(dt) {
     me.aim = Math.PI;
     inp.steal = true;
   }
-  if (me.slideCd <= 0 && oppDist < 120 && distBall > 55 && Math.random() < dt * 0.8) {
-    me.aim = Math.atan2(b.y - me.y, b.x - me.x);
-    inp.slide = true;
-  }
   if (distBall < PLAYER_R + BALL_R + 14 && aligned) {
     // face the goal before kicking
     me.aim = Math.atan2(targetGoal.y - me.y, targetGoal.x - me.x);
@@ -792,12 +788,12 @@ function refreshInputs(sendNow) {
     inputs[0] = {
       up: k.has("w") || k.has("W"), down: k.has("s") || k.has("S"),
       left: k.has("a") || k.has("A"), right: k.has("d") || k.has("D"),
-      kick: k.has("f") || k.has("F"), jump: k.has("g") || k.has("G"), rainbow: k.has("h") || k.has("H"), slide: k.has("j") || k.has("J"), steal: k.has("t") || k.has("T"), dribble: k.has("y") || k.has("Y"), sprint: k.has("Shift"),
+      kick: k.has("f") || k.has("F"), jump: k.has("g") || k.has("G"), rainbow: k.has("h") || k.has("H"), slide: false, steal: k.has("t") || k.has("T"), dribble: k.has("y") || k.has("Y"), sprint: k.has("Shift"),
     };
     inputs[1] = {
       up: k.has("ArrowUp"), down: k.has("ArrowDown"),
       left: k.has("ArrowLeft"), right: k.has("ArrowRight"),
-      kick: k.has("/") || k.has("Enter"), jump: k.has("."), rainbow: k.has(","), slide: k.has("m") || k.has("M"), steal: k.has("n") || k.has("N"), dribble: k.has("u") || k.has("U"), sprint: k.has("Shift"),
+      kick: k.has("/") || k.has("Enter"), jump: k.has("."), rainbow: k.has(","), slide: false, steal: k.has("n") || k.has("N"), dribble: k.has("u") || k.has("U"), sprint: k.has("Shift"),
     };
   } else if (mode === "host" || mode === "cpu" || mode === "guest") {
     const mine = {
@@ -808,7 +804,7 @@ function refreshInputs(sendNow) {
       kick: k.has("x") || k.has("X") || k.has("k") || k.has("K") || touch.kick,
       jump: k.has(" ") || touch.jump,
       rainbow: k.has("c") || k.has("C") || k.has("v") || k.has("V") || k.has("e") || k.has("E") || touch.rainbow,
-      slide: k.has("z") || k.has("Z") || k.has("q") || k.has("Q"),
+      slide: false,
       dribble: k.has("v") || k.has("V") || k.has("b") || k.has("B") || touch.dribble,
       steal: k.has("r") || k.has("R") || k.has("f") || k.has("F") || touch.steal,
       sprint: k.has("Shift"),
@@ -1341,7 +1337,7 @@ function buildStadium() {
     scene3.add(lamps);
   }
   // clouds
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0x8fc9a2, roughness: 1, transparent: true, opacity: 0.9 });
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.9 });
   for (let i = 0; i < 7; i++) {
     const cloud = new THREE.Group();
     for (let j = 0; j < 4; j++) {
@@ -1389,7 +1385,7 @@ function buildBackdrop() {
   // snow caps sparkle on the far range
   for (let i = 0; i < 26; i++) {
     const cap = new THREE.Mesh(new THREE.CircleGeometry(1.6 + Math.random() * 2.2, 10),
-      new THREE.MeshBasicMaterial({ color: 0x7cc98f, transparent: true, opacity: 0.7, fog: false }));
+      new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.7, fog: false }));
     cap.position.set(-240 + i * 19 + Math.random() * 8, 34 + Math.random() * 14, -204);
     scene3.add(cap);
   }
@@ -1485,7 +1481,7 @@ function buildBackdrop() {
   // extra puffy clouds, pink-tinted by the sunset
   const cloudMats = [
     new THREE.MeshStandardMaterial({ color: 0x7cc98f, roughness: 1, transparent: true, opacity: 0.92 }),
-    new THREE.MeshStandardMaterial({ color: 0x5da87c, roughness: 1, transparent: true, opacity: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xd8f2ff, roughness: 1, transparent: true, opacity: 0.9 }),
   ];
   for (let i = 0; i < 9; i++) {
     const cloud = new THREE.Group();
@@ -1894,14 +1890,14 @@ function init3D() {
   scene3 = new THREE.Scene();
   scene3.background = canvasTexture(16, 256, (g, w, h) => {
     const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#073d28");
-    grad.addColorStop(0.38, "#0f5c38");
-    grad.addColorStop(0.66, "#1e7a4a");
-    grad.addColorStop(0.86, "#2f9459");
-    grad.addColorStop(1, "#3fae72");
+    grad.addColorStop(0, "#1d6fd1");
+    grad.addColorStop(0.38, "#3d9be9");
+    grad.addColorStop(0.66, "#6fc3f7");
+    grad.addColorStop(0.86, "#a5dcff");
+    grad.addColorStop(1, "#cdefff");
     g.fillStyle = grad; g.fillRect(0, 0, w, h);
   });
-  scene3.fog = new THREE.Fog(0x2f7d52, 150, 320);
+  scene3.fog = new THREE.Fog(0xa5dcff, 150, 320);
   camera3 = new THREE.PerspectiveCamera(44, W / H, 0.1, 600);
   camera3.position.set(0, 42, 178);          // perfectly sideways: dead-center, straight across
   camera3.lookAt(0, 2, 0);
