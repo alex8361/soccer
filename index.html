@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Soccer — 2 Player</title>
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=41">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 </head>
 <body>
 <header>
   <h1>⚽ Soccer</h1>
-  <div id="build">BUILD V40</div>
+  <div id="build">BUILD V41</div>
   <div id="coins">🪙 <span id="coin-count">0</span></div>
   <button id="btn-store">🛒 Store</button>
 </header>
@@ -36,7 +36,7 @@
     <li><span class="keys"><kbd>X</kbd></span> Kick (in air = header)</li>
     <li><span class="keys"><kbd>R</kbd><kbd>F</kbd></span> 🦶 Steal the ball</li>
     <li><span class="keys"><kbd>V</kbd><kbd>B</kbd></span> 💨 Dribble dash <small>avoids steals</small></li>
-    <li><span class="keys"><kbd>E</kbd><kbd>C</kbd></span> 🌈 Rainbow flick <small>30s</small></li>
+    <li><span class="keys"><kbd>E</kbd><kbd>C</kbd></span> ⭐ Special move <small>30s · buy in Store</small></li>
     <li><span class="keys"><kbd>Shift</kbd></span> Sprint</li>
   </ul>
   <h4>2 players, same keyboard</h4>
@@ -131,11 +131,12 @@
     <h3>⚽ Balls</h3><div id="store-balls" class="store-grid"></div>
     <h3>👕 Players</h3><div id="store-players" class="store-grid"></div>
     <h3>🌄 Backgrounds</h3><div id="store-backgrounds" class="store-grid"></div>
+    <h3>⭐ Special Moves <small>(replaces the rainbow flick)</small></h3><div id="store-moves" class="store-grid"></div>
   </div>
 </div>
 
 <p id="hint">First to score the most goals in 2 minutes wins. Good luck!</p>
 
-<script src="game.js?v=40"></script>
+<script src="game.js?v=41"></script>
 </body>
 </html>

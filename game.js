@@ -110,15 +110,27 @@ const STORE = {
     { id: "candyland", name: "Candy Land", icon: "🍬", price: 700,
       sky: ["#7b1fa2", "#c2185b", "#ff5d8f", "#ffb3d9", "#ffe3f2"], fog: 0xffb3d9 },
   ],
+  moves: [
+    { id: "rainbow", name: "Rainbow Flick", icon: "🌈", price: 0 },
+    { id: "lob", name: "Mega Lob", icon: "🐸", price: 300 },
+    { id: "fastshot", name: "Super Fast Shot", icon: "🚀", price: 350 },
+    { id: "header", name: "Power Header", icon: "💥", price: 400 },
+    { id: "bicycle", name: "Bicycle Kick", icon: "🤸", price: 450 },
+    { id: "tornado", name: "Tornado Spin", icon: "🌀", price: 500 },
+  ],
 };
 const storeState = (() => {
   const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   return {
     coins: load("soc-coins", 0),
-    owned: load("soc-owned", { balls: ["classic"], players: ["classic"], backgrounds: ["day"] }),
-    equip: load("soc-equip", { balls: "classic", players: "classic", backgrounds: "day" }),
+    owned: load("soc-owned", { balls: ["classic"], players: ["classic"], backgrounds: ["day"], moves: ["rainbow"] }),
+    equip: load("soc-equip", { balls: "classic", players: "classic", backgrounds: "day", moves: "rainbow" }),
   };
 })();
+if (!storeState.owned.moves) storeState.owned.moves = ["rainbow"];
+if (!storeState.equip.moves) storeState.equip.moves = "rainbow";
+let specialMoves = [storeState.equip.moves, "rainbow"];   // per player; CPU keeps rainbow
+function moveItem(id) { return STORE.moves.find((m) => m.id === id) || STORE.moves[0]; }
 function saveStore() {
   try {
     localStorage.setItem("soc-coins", JSON.stringify(storeState.coins));
@@ -300,17 +312,38 @@ function tryRainbow(i) {
   if (b.owner != null && b.owner >= 0 && b.owner !== i) return;
   const d = Math.hypot(b.x - p.x, b.y - p.y);
   if (d > PLAYER_R + BALL_R + 20) return;
-  b.owner = i;
+  const move = specialMoves[i] || "rainbow";
+  b.owner = move === "rainbow" || move === "lob" ? i : -1;
   p.rainbowCd = RAINBOW_COOLDOWN;
   p.flickT = 0.55;
   p.kickT = 0.34;
   p.kickCd = 0.4;
   const aim = p.aim == null ? p.dir : p.aim;
-  b.vx = Math.cos(aim) * 170 + p.vx * 0.3;   // arcs forward over the opponent
-  b.vy = Math.sin(aim) * 170 + p.vy * 0.3;
-  b.vz = 650;
-  b.trail = 1.3;
-  [660, 880, 1100, 1320].forEach((f, k) => beep(f, 0.16, "triangle", 0.13, k * 0.07));
+  const ca = Math.cos(aim), sa = Math.sin(aim);
+  if (move === "fastshot") {            // 🚀 rocket straight at goal
+    b.vx = ca * 1450; b.vy = sa * 1450; b.vz = 180; b.trail = 1.3;
+    [300, 600, 1200].forEach((f, k) => beep(f, 0.14, "sawtooth", 0.14, k * 0.05));
+  } else if (move === "bicycle") {      // 🤸 flip and smash it over everyone
+    p.flickT = 0.9; p.vz = 520; p.z = Math.max(p.z, 2);
+    b.vx = ca * 950; b.vy = sa * 950; b.vz = 620; b.trail = 1.5;
+    [500, 900, 1400, 1900].forEach((f, k) => beep(f, 0.15, "triangle", 0.15, k * 0.06));
+  } else if (move === "tornado") {      // 🌀 spinning curving shot
+    b.vx = ca * 850 - sa * 420; b.vy = sa * 850 + ca * 420; b.vz = 420; b.trail = 1.6; b.spin = 14;
+    [400, 700, 1000, 700, 1100].forEach((f, k) => beep(f, 0.13, "sine", 0.15, k * 0.06));
+  } else if (move === "header") {       // 💥 leap and head it fast
+    p.vz = 640; p.z = Math.max(p.z, 2);
+    b.z = 70; b.vx = ca * 1100; b.vy = sa * 1100; b.vz = 120; b.trail = 1.2;
+    beep(180, 0.2, "triangle", 0.22); beep(900, 0.14, "square", 0.08, 0.05);
+  } else if (move === "lob") {          // 🐸 giant lob over the defense
+    b.vx = ca * 330 + p.vx * 0.3; b.vy = sa * 330 + p.vy * 0.3; b.vz = 980; b.trail = 1.6;
+    [520, 780, 1040].forEach((f, k) => beep(f, 0.18, "sine", 0.14, k * 0.09));
+  } else {                              // 🌈 default rainbow flick
+    b.vx = ca * 170 + p.vx * 0.3;
+    b.vy = sa * 170 + p.vy * 0.3;
+    b.vz = 650;
+    b.trail = 1.3;
+    [660, 880, 1100, 1320].forEach((f, k) => beep(f, 0.16, "triangle", 0.13, k * 0.07));
+  }
 }
 
 const SLIDE_COOLDOWN = 4;
@@ -846,9 +879,10 @@ function updateScoreboard() {
     const pill = $(i === 0 ? "#rainbow-blue" : "#rainbow-red");
     if (!pill) continue;
     const cd = game.players[i].rainbowCd || 0;
+    const mv = moveItem(specialMoves[i]);
     pill.textContent = cd > 0
-      ? "🌈 " + names[i] + " rainbow in " + Math.ceil(cd) + "s"
-      : "🌈 " + names[i] + " rainbow ready (C/E)";
+      ? mv.icon + " " + names[i] + " " + mv.name + " in " + Math.ceil(cd) + "s"
+      : mv.icon + " " + names[i] + " " + mv.name + " ready (C/E)";
     pill.classList.toggle("ready", cd <= 0);
   }
 }
@@ -998,7 +1032,7 @@ function teardownPeer() {
 function attachConn(c, isHost) {
   conn = c;
   c.on("open", () => {
-    c.send({ t: "hello", name: myName(), country: countries[isHost ? 0 : 1] });
+    c.send({ t: "hello", name: myName(), country: countries[isHost ? 0 : 1], move: storeState.equip.moves });
     if (isHost) {
       // guest connected: kick off as soon as we know their name (or right away)
       setTimeout(() => { if (mode === "host" && conn && conn.open) startMatch(); }, 350);
@@ -1009,6 +1043,8 @@ function attachConn(c, isHost) {
     if (msg.t === "hello") {
       names[isHost ? 1 : 0] = String(msg.name || "Player").slice(0, 12);
       if (msg.country != null) { countries[isHost ? 1 : 0] = Number(msg.country) || 0; refreshStadiumFlags(); }
+      specialMoves = isHost ? [storeState.equip.moves, msg.move || "rainbow"] : [msg.move || "rainbow", storeState.equip.moves];
+      applyMove();
       updateScoreboard();
       if (!isHost && mode === "guest") startMatch();
     } else if (msg.t === "input" && isHost) {
@@ -1017,6 +1053,7 @@ function attachConn(c, isHost) {
       guestTarget = msg.state;
       if (msg.names) { names = msg.names; }
       if (msg.countries) { countries = msg.countries; refreshStadiumFlags(); }
+      if (msg.specialMoves) specialMoves = msg.specialMoves;
     } else if (msg.t === "rematch" && isHost) {
       startMatch();
     } else if (msg.t === "rematch" && !isHost) {
@@ -1112,7 +1149,7 @@ function sendState() {
   if (mode !== "host" || !conn || !conn.open) return;
   conn.send({
     t: "state",
-    names, countries,
+    names, countries, specialMoves,
     state: {
       players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, rainbowCd: p.rainbowCd, flickT: p.flickT, slideT: p.slideT, fallT: p.fallT, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
       goalies: game.goalies.map((g) => ({ x: g.x, y: g.y, strafe: g.strafe, moving: g.moving, runPhase: g.runPhase, kickT: g.kickT })),
@@ -2304,9 +2341,16 @@ function applyPlayers() {
   players3 = [buildPlayer3(0), buildPlayer3(1)];
   defenders3 = [buildPlayer3(4), buildPlayer3(5)];
 }
+function applyMove() {
+  specialMoves[myIndex] = storeState.equip.moves;
+  if (mode === "local") specialMoves = [storeState.equip.moves, storeState.equip.moves];
+  const btn = $("#btn-rainbow");
+  if (btn) btn.textContent = moveItem(storeState.equip.moves).icon;
+  updateScoreboard();
+}
 function renderStore() {
   saveStore();
-  for (const cat of ["balls", "players", "backgrounds"]) {
+  for (const cat of ["balls", "players", "backgrounds", "moves"]) {
     const box = $("#store-" + cat);
     box.innerHTML = "";
     for (const item of STORE[cat]) {
@@ -2329,6 +2373,7 @@ function renderStore() {
         if (cat === "balls") applyBall();
         if (cat === "players") applyPlayers();
         if (cat === "backgrounds") applyBackground();
+        if (cat === "moves") applyMove();
         renderStore();
       });
       div.innerHTML = '<div class="icon">' + item.icon + '</div><div class="iname">' + item.name + "</div>";
@@ -2365,11 +2410,13 @@ $("#btn-join").addEventListener("click", () => joinOnline($("#join-code").value)
 $("#join-code").addEventListener("keydown", (e) => { if (e.key === "Enter") joinOnline($("#join-code").value); });
 $("#btn-cpu").addEventListener("click", () => {
   teardownPeer(); mode = "cpu"; myIndex = 0;
+  specialMoves = [storeState.equip.moves, "rainbow"]; applyMove();
   names = [myName(), "Computer"];
   startMatch();
 });
 $("#btn-local").addEventListener("click", () => {
   teardownPeer(); mode = "local"; myIndex = 0;
+  specialMoves = [storeState.equip.moves, storeState.equip.moves]; applyMove();
   names = ["Blue (WASD)", "Red (Arrows)"];
   startMatch();
 });
