@@ -1219,7 +1219,7 @@ function buildStadium() {
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene3.add(ground);
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(420, 320), mat(0x1e6b34, 1));
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(420, 320), mat(0x14532d, 1));
   apron.rotation.x = -Math.PI / 2; apron.position.y = -0.06;
   apron.receiveShadow = true;
   scene3.add(apron);
@@ -1314,7 +1314,7 @@ function buildStadium() {
     scene3.add(lamps);
   }
   // clouds
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.92 });
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xcfe8d2, roughness: 1, transparent: true, opacity: 0.9 });
   for (let i = 0; i < 7; i++) {
     const cloud = new THREE.Group();
     for (let j = 0; j < 4; j++) {
@@ -1331,7 +1331,7 @@ function buildBackdrop() {
   // sun with glow, low over the far stand
   const sunTex = canvasTexture(256, 256, (g) => {
     const grad = g.createRadialGradient(128, 128, 8, 128, 128, 128);
-    grad.addColorStop(0, "rgba(255,252,220,1)");
+    grad.addColorStop(0, "rgba(255,248,190,.95)");
     grad.addColorStop(0.22, "rgba(255,230,150,.95)");
     grad.addColorStop(0.5, "rgba(255,190,90,.35)");
     grad.addColorStop(1, "rgba(255,180,80,0)");
@@ -1356,18 +1356,18 @@ function buildBackdrop() {
     mesh.position.z = z;
     scene3.add(mesh);
   };
-  mtn(0x7fa8d8, 6, 52, -205, 1.7);
-  mtn(0x4f7fb8, 2, 38, -185, 4.2);
-  mtn(0x2e5d8f, -2, 26, -165, 2.6);
+  mtn(0x5da87c, 6, 52, -205, 1.7);
+  mtn(0x2f7d52, 2, 38, -185, 4.2);
+  mtn(0x1a5c3a, -2, 26, -165, 2.6);
   // snow caps sparkle on the far range
   for (let i = 0; i < 26; i++) {
     const cap = new THREE.Mesh(new THREE.CircleGeometry(1.6 + Math.random() * 2.2, 10),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false }));
+      new THREE.MeshBasicMaterial({ color: 0xbfe8c8, transparent: true, opacity: 0.7, fog: false }));
     cap.position.set(-240 + i * 19 + Math.random() * 8, 34 + Math.random() * 14, -204);
     scene3.add(cap);
   }
   // city skyline silhouettes at both ends
-  const cityMat = new THREE.MeshBasicMaterial({ color: 0x33527a, fog: false });
+  const cityMat = new THREE.MeshBasicMaterial({ color: 0x14532d, fog: false });
   const winMat = new THREE.MeshBasicMaterial({ color: 0xffe9a8, fog: false });
   for (const side of [-1, 1]) {
     for (let i = 0; i < 9; i++) {
@@ -1457,8 +1457,8 @@ function buildBackdrop() {
   }
   // extra puffy clouds, pink-tinted by the sunset
   const cloudMats = [
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.95 }),
-    new THREE.MeshStandardMaterial({ color: 0xffd9e8, roughness: 1, transparent: true, opacity: 0.92 }),
+    new THREE.MeshStandardMaterial({ color: 0xbfe3c8, roughness: 1, transparent: true, opacity: 0.92 }),
+    new THREE.MeshStandardMaterial({ color: 0x9fd8ae, roughness: 1, transparent: true, opacity: 0.9 }),
   ];
   for (let i = 0; i < 9; i++) {
     const cloud = new THREE.Group();
@@ -1867,14 +1867,14 @@ function init3D() {
   scene3 = new THREE.Scene();
   scene3.background = canvasTexture(16, 256, (g, w, h) => {
     const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#1d4fa1");
-    grad.addColorStop(0.38, "#4f9be0");
-    grad.addColorStop(0.66, "#a8d8f8");
-    grad.addColorStop(0.86, "#ffe3b3");
-    grad.addColorStop(1, "#ffd9a0");
+    grad.addColorStop(0, "#0d5c3f");
+    grad.addColorStop(0.38, "#1e8a5a");
+    grad.addColorStop(0.66, "#3fae72");
+    grad.addColorStop(0.86, "#7cc98f");
+    grad.addColorStop(1, "#a8d8a8");
     g.fillStyle = grad; g.fillRect(0, 0, w, h);
   });
-  scene3.fog = new THREE.Fog(0xcfe8ff, 150, 320);
+  scene3.fog = new THREE.Fog(0x9fd8ae, 150, 320);
   camera3 = new THREE.PerspectiveCamera(44, W / H, 0.1, 600);
   camera3.position.set(0, 42, 178);          // perfectly sideways: dead-center, straight across
   camera3.lookAt(0, 2, 0);
