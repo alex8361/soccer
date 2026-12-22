@@ -72,7 +72,7 @@ function resetGame(keepScore) {
   game = {
     players: [newPlayer(0), newPlayer(1)],
     goalies: [newGoalie(0), newGoalie(1)],   // automatic, one in front of each goal
-    ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, spin: 0, z: 0, vz: 0, trail: 0 },
+    ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, spin: 0, z: 0, vz: 0, trail: 0, owner: -1 },  // owner: first touch keeps it; only steal/slide wins it back
     score: keepScore && game ? game.score : [0, 0],
     timeLeft: keepScore && game ? game.timeLeft : GAME_SECONDS,
     phase: "play",          // play | goal | over
@@ -171,12 +171,14 @@ function stepPlayer(p, inp, dt) {
 function tryKick(i) {
   const p = game.players[i], b = game.ball;
   if (p.kickCd > 0) return;
+  if (b.owner != null && b.owner >= 0 && b.owner !== i) return;   // opponent's ball: steal or slide first
   const d = Math.hypot(b.x - p.x, b.y - p.y);
   const airborne = p.z > 26;
   if ((b.z || 0) > 55 && !(airborne && Math.abs((b.z || 0) - p.z) < 85)) return;
   if (d > PLAYER_R + BALL_R + (airborne ? 30 : 18)) return;
   p.kickCd = 0.35;
   p.kickT = 0.34;   // drives the 3D kick animation
+  b.owner = -1;     // kicked ball is loose again
   const power = airborne ? 940 : 760;   // a header flies faster!
   if (airborne) beep(520, 0.14, "triangle", 0.16);
   if ((b.z || 0) > 20) { b.vz = -120; b.trail = 0; }
@@ -190,8 +192,10 @@ const RAINBOW_COOLDOWN = 30;
 function tryRainbow(i) {
   const p = game.players[i], b = game.ball;
   if (p.rainbowCd > 0 || (b.z || 0) > 30) return;
+  if (b.owner != null && b.owner >= 0 && b.owner !== i) return;
   const d = Math.hypot(b.x - p.x, b.y - p.y);
   if (d > PLAYER_R + BALL_R + 20) return;
+  b.owner = i;
   p.rainbowCd = RAINBOW_COOLDOWN;
   p.flickT = 0.55;
   p.kickT = 0.34;
@@ -218,6 +222,7 @@ function checkSlideHits(i) {
   if (p.slideT <= 0) return;
   // win the ball: knock it away in the slide direction
   if ((b.z || 0) < 42 && Math.hypot(b.x - p.x, b.y - p.y) < PLAYER_R + BALL_R + 16) {
+    b.owner = i;   // slide tackle wins the ball
     b.vx = Math.cos(p.slideDir) * 640 + p.vx * 0.25;
     b.vy = Math.sin(p.slideDir) * 640 + p.vy * 0.25;
     sndKick();
@@ -228,6 +233,7 @@ function checkSlideHits(i) {
     opp.vx = Math.cos(p.slideDir) * 300;
     opp.vy = Math.sin(p.slideDir) * 300;
     if (Math.hypot(b.x - opp.x, b.y - opp.y) < 90 && (b.z || 0) < 42) {
+      b.owner = i;
       b.vx = Math.cos(p.slideDir) * 520;
       b.vy = Math.sin(p.slideDir) * 520;
     }
@@ -271,8 +277,9 @@ function trySteal(i) {
   if ((b.z || 0) > 42 || dBall > 105 || dOpp > 150) { beep(200, 0.08, "sine", 0.05); return; }  // whiff
   // poke it away from the opponent, toward your own feet / running direction
   const aim = p.aim == null ? p.dir : p.aim;
-  b.vx = Math.cos(aim) * 430 + p.vx * 0.45;
-  b.vy = Math.sin(aim) * 430 + p.vy * 0.45;
+  b.vx = Math.cos(aim) * 250 + p.vx * 0.45;
+  b.vy = Math.sin(aim) * 250 + p.vy * 0.45;
+  b.owner = i;   // steal wins the ball
   b.stealGrace = 0.65; b.stealOwner = i;          // you keep it while it settles at your feet
   opp.kickCd = Math.max(opp.kickCd, 0.55);        // opponent can't instantly win it back
   opp.vx += Math.cos(aim) * 90; opp.vy += Math.sin(aim) * 90;   // little stumble
@@ -332,10 +339,16 @@ function stepBall(dt) {
     if (d > 0 && d < min) {
       const out = i === 0 ? 1 : -1;
       b.x = g.x + (dx / d) * min; b.y = g.y + (dy / d) * min;
+      b.owner = -1;                                  // save makes it loose
       b.vx = out * 560;                              // punched away from goal
       b.vy = (dy / d) * 430 + g.vy * 0.4;
       if (g.saveT <= 0) { g.saveT = 0.6; g.kickT = 0.34; beep(240, 0.16, "triangle", 0.2); }
     }
+  }
+  // possession ends if the owner lets the ball get far away (loose ball)
+  if (b.owner != null && b.owner >= 0 && (b.z || 0) <= 28) {
+    const ow = game.players[b.owner];
+    if (Math.hypot(b.x - ow.x, b.y - ow.y) > 240 && Math.hypot(b.vx, b.vy) < 260) b.owner = -1;
   }
   // dribbling: a player close to a slow ball keeps it at their feet with
   // little touches in whatever direction they move — left, right, and
@@ -343,12 +356,14 @@ function stepBall(dt) {
   if ((b.z || 0) <= 28 && (b.vz || 0) <= 220 && Math.hypot(b.vx, b.vy) < 560) {
     let owner = null, ownerD = 1e9;
     game.players.forEach((p, pi) => {
-      if (p.z > 38 || p.fallT > 0 || p.slideT > 0 || p.kickT > 0) return;
+      if (p.z > 38 || p.fallT > 0 || p.slideT > 0 || (p.kickT > 0 && b.owner !== pi)) return;
+      if (b.owner != null && b.owner >= 0 && b.owner !== pi) return;   // opponent's ball: only steal/slide gets it
       if ((b.stealGrace || 0) > 0 && b.stealOwner !== pi) return;
       const d = Math.hypot(b.x - p.x, b.y - p.y);
-      if (d < PLAYER_R + BALL_R + 44 && d < ownerD) { owner = p; ownerD = d; }
+      if (d < PLAYER_R + BALL_R + (b.owner === pi ? 130 : 44) && d < ownerD) { owner = p; ownerD = d; }
     });
     if (owner) {
+      b.owner = game.players.indexOf(owner);   // first touch claims possession
       const sp = Math.hypot(owner.vx, owner.vy);
       if (sp > 24) {
         const sprinting = sp > 300;
@@ -362,10 +377,11 @@ function stepBall(dt) {
       }
     }
   }
-  // players block the ball
-  for (const p of game.players) {
-    if (p.z > 38) continue;   // jumped clean over the ball
-    if ((b.z || 0) > 28 || (b.vz || 0) > 220) continue;   // rainbow flick rising / overhead
+  // players block the ball (but cannot take an opponent's owned ball by bumping)
+  game.players.forEach((p, pi) => {
+    if (b.owner != null && b.owner >= 0 && b.owner !== pi) return;
+    if (p.z > 38) return;   // jumped clean over the ball
+    if ((b.z || 0) > 28 || (b.vz || 0) > 220) return;   // rainbow flick rising / overhead
     const dx = b.x - p.x, dy = b.y - p.y;
     const d = Math.hypot(dx, dy), min = PLAYER_R + BALL_R;
     if (d > 0 && d < min) {
@@ -375,7 +391,7 @@ function stepBall(dt) {
       b.vx = nx * (push * 1.15 + 40) + b.vx * 0.25;
       b.vy = ny * (push * 1.15 + 40) + b.vy * 0.25;
     }
-  }
+  });
 }
 
 function goalScored(scorer) {
@@ -438,8 +454,13 @@ function simulate(dt) {
   const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
   if (d > 0 && d < PLAYER_R * 2 && a.z < 38 && b.z < 38) {
     const push = (PLAYER_R * 2 - d) / 2, nx = dx / d, ny = dy / d;
-    a.x -= nx * push; a.y -= ny * push;
-    b.x += nx * push; b.y += ny * push;
+    // the ball owner can't be shoved off the ball — only steal/slide wins it
+    if (game.ball.owner === 0) { b.x += nx * push * 2; b.y += ny * push * 2; }
+    else if (game.ball.owner === 1) { a.x -= nx * push * 2; a.y -= ny * push * 2; }
+    else {
+      a.x -= nx * push; a.y -= ny * push;
+      b.x += nx * push; b.y += ny * push;
+    }
   }
   stepGoalies(dt);
   stepBall(dt);
@@ -934,7 +955,7 @@ function sendState() {
     state: {
       players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, rainbowCd: p.rainbowCd, flickT: p.flickT, slideT: p.slideT, fallT: p.fallT, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
       goalies: game.goalies.map((g) => ({ x: g.x, y: g.y, strafe: g.strafe, moving: g.moving, runPhase: g.runPhase, kickT: g.kickT })),
-      ball: { x: game.ball.x, y: game.ball.y, z: game.ball.z || 0, trail: game.ball.trail || 0, spin: game.ball.spin },
+      ball: { x: game.ball.x, y: game.ball.y, z: game.ball.z || 0, trail: game.ball.trail || 0, spin: game.ball.spin, owner: game.ball.owner },
       score: game.score, timeLeft: game.timeLeft,
       phase: game.phase, scorer: game.scorer,
     },
@@ -961,7 +982,7 @@ function applyGuestState(dt) {
   });
   game.ball.x += (s.ball.x - game.ball.x) * t;
   game.ball.y += (s.ball.y - game.ball.y) * t;
-  game.ball.spin = s.ball.spin; game.ball.z = s.ball.z || 0; game.ball.trail = s.ball.trail || 0;
+  game.ball.spin = s.ball.spin; game.ball.z = s.ball.z || 0; game.ball.trail = s.ball.trail || 0; game.ball.owner = s.ball.owner;
   if (s.score[0] !== lastScore[0] || s.score[1] !== lastScore[1]) {
     if (s.phase === "goal") { sndGoal(); burstConfetti(s.scorer === 0 ? FIELD.x + FIELD.w : FIELD.x); }
     lastScore = s.score.slice();
