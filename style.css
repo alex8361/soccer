@@ -232,3 +232,7 @@ button.big:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.
   padding: 7px 12px; border-radius: 999px; background: #ffd83d; color: #5c2e00; }
 .store-item button:disabled { background: #d9d9d9; color: #888; cursor: default; }
 .store-item.equipped button { background: #22c55e; color: #fff; }
+
+#country-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
+#country-row label { font-weight: 700; font-size: 14px; }
+#country-row select { font-size: 16px; padding: 6px 8px; border-radius: 8px; margin-left: 6px; }

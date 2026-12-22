@@ -39,6 +39,20 @@ let mode = "menu";           // menu | host | guest | cpu | local
 let peer = null, conn = null, roomCode = "";
 let myIndex = 0;             // 0 = blue (left), 1 = red (right)
 let names = ["Blue", "Red"];
+const COUNTRIES = [
+  ["🇺🇸", "America"], ["🇹🇼", "Taiwan"], ["🇯🇵", "Japan"], ["🇰🇷", "Korea"],
+  ["🇧🇷", "Brazil"], ["🇦🇷", "Argentina"], ["🇫🇷", "France"], ["🇩🇪", "Germany"],
+  ["🇪🇸", "Spain"], ["🇮🇹", "Italy"], ["🏴󠁧󠁢󠁥󠁮󠁧󠁿", "England"], ["🇵🇹", "Portugal"],
+  ["🇳🇱", "Netherlands"], ["🇲🇽", "Mexico"], ["🇨🇦", "Canada"], ["🇦🇺", "Australia"],
+  ["🇨🇳", "China"], ["🇮🇳", "India"],
+];
+let countries = [0, 4];   // America vs Brazil by default
+try {
+  const saved = JSON.parse(localStorage.getItem("soc-countries") || "null");
+  if (Array.isArray(saved)) countries = saved;
+} catch (e) {}
+function flagOf(i) { return COUNTRIES[countries[i]] ? COUNTRIES[countries[i]][0] : "🏳️"; }
+function countryOf(i) { return COUNTRIES[countries[i]] ? COUNTRIES[countries[i]][1] : ""; }
 let lastScore = [0, 0];
 let confetti = [];
 let guestTarget = null;
@@ -805,8 +819,8 @@ function fmtClock(s) {
 function updateScoreboard() {
   $("#score-blue").textContent = game.score[0];
   $("#score-red").textContent = game.score[1];
-  $("#name-blue").textContent = names[0];
-  $("#name-red").textContent = names[1];
+  $("#name-blue").textContent = flagOf(0) + " " + names[0];
+  $("#name-red").textContent = names[1] + " " + flagOf(1);
   $("#clock").textContent = fmtClock(game.timeLeft);
   for (let i = 0; i < 2; i++) {
     const pill = $(i === 0 ? "#rainbow-blue" : "#rainbow-red");
@@ -833,6 +847,7 @@ function showMenu(msg) {
   $("#panel-msg").innerHTML = "Move with the <b>arrow keys</b>. <b>Space</b> jumps, <b>X</b> kicks. Hold <b>Shift</b> to run fast.";
   $("#menu-buttons").classList.remove("hidden");
   $("#name-row").classList.remove("hidden");
+  $("#country-row").classList.remove("hidden");
   $("#lobby").classList.add("hidden");
   $("#end-buttons").classList.add("hidden");
   setStatus(msg || "");
@@ -854,6 +869,7 @@ function showEnd() {
   $("#panel-msg").innerHTML = "Final score: <b>" + names[0] + " " + a + " — " + b + " " + names[1] + "</b>" + coinMsg;
   $("#menu-buttons").classList.add("hidden");
   $("#name-row").classList.add("hidden");
+  $("#country-row").classList.add("hidden");
   $("#lobby").classList.add("hidden");
   $("#end-buttons").classList.remove("hidden");
   setStatus("");
@@ -962,7 +978,7 @@ function teardownPeer() {
 function attachConn(c, isHost) {
   conn = c;
   c.on("open", () => {
-    c.send({ t: "hello", name: myName() });
+    c.send({ t: "hello", name: myName(), country: countries[isHost ? 0 : 1] });
     if (isHost) {
       // guest connected: kick off as soon as we know their name (or right away)
       setTimeout(() => { if (mode === "host" && conn && conn.open) startMatch(); }, 350);
@@ -972,6 +988,7 @@ function attachConn(c, isHost) {
     if (!msg || typeof msg !== "object") return;
     if (msg.t === "hello") {
       names[isHost ? 1 : 0] = String(msg.name || "Player").slice(0, 12);
+      if (msg.country != null) { countries[isHost ? 1 : 0] = Number(msg.country) || 0; refreshStadiumFlags(); }
       updateScoreboard();
       if (!isHost && mode === "guest") startMatch();
     } else if (msg.t === "input" && isHost) {
@@ -979,6 +996,7 @@ function attachConn(c, isHost) {
     } else if (msg.t === "state" && !isHost) {
       guestTarget = msg.state;
       if (msg.names) { names = msg.names; }
+      if (msg.countries) { countries = msg.countries; refreshStadiumFlags(); }
     } else if (msg.t === "rematch" && isHost) {
       startMatch();
     } else if (msg.t === "rematch" && !isHost) {
@@ -1002,6 +1020,7 @@ function createOnline() {
   roomCode = genCode();
   $("#menu-buttons").classList.add("hidden");
   $("#name-row").classList.add("hidden");
+  $("#country-row").classList.add("hidden");
   $("#end-buttons").classList.add("hidden");
   $("#lobby").classList.remove("hidden");
   $("#panel-title").textContent = "🌐 Online game";
@@ -1073,7 +1092,7 @@ function sendState() {
   if (mode !== "host" || !conn || !conn.open) return;
   conn.send({
     t: "state",
-    names,
+    names, countries,
     state: {
       players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, rainbowCd: p.rainbowCd, flickT: p.flickT, slideT: p.slideT, fallT: p.fallT, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
       goalies: game.goalies.map((g) => ({ x: g.x, y: g.y, strafe: g.strafe, moving: g.moving, runPhase: g.runPhase, kickT: g.kickT })),
@@ -1131,7 +1150,7 @@ const S3 = 0.1;                                   // logical px -> 3D units
 const X3 = (x) => (x - W / 2) * S3;
 const Z3 = (y) => (y - H / 2) * S3;
 let renderer3 = null, scene3 = null, camera3 = null, failed3 = false;
-let players3 = [], goalies3 = [], defenders3 = [], ball3 = null, arrow3 = null, confetti3 = [];
+let players3 = [], goalies3 = [], defenders3 = [], ball3 = null, arrow3 = null, confetti3 = [], flagMats3 = [];
 let prevBall3 = null, flags3 = [];
 
 function canvasTexture(w, h, drawFn) {
@@ -1479,6 +1498,23 @@ function buildStadium() {
   }
 }
 
+function flagTexture(i) {
+  return canvasTexture(512, 320, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, i === 0 ? "#1565d8" : "#d8232a");
+    grad.addColorStop(1, i === 0 ? "#0b3d91" : "#8f1219");
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#ffd83d"; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16);
+    g.textAlign = "center";
+    g.font = "150px system-ui, sans-serif";
+    g.fillText(flagOf(i), w / 2, 185);
+    g.fillStyle = "#fff"; g.font = "900 52px system-ui, sans-serif";
+    g.fillText(countryOf(i).toUpperCase(), w / 2, 278);
+  });
+}
+function refreshStadiumFlags() {
+  flagMats3.forEach((m, i) => { m.map = flagTexture(i); m.needsUpdate = true; });
+}
 function buildBackdrop() {
   // sun with glow, low over the far stand
   const sunTex = canvasTexture(256, 256, (g) => {
@@ -1578,6 +1614,15 @@ function buildBackdrop() {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 34, 10), mat(0x555f6e, 0.6, 0.4));
     post.position.set(sx, 17, -105); scene3.add(post);
   }
+  // the two teams' country flags, huge, either side of the giant screen
+  flagMats3 = [0, 1].map((i) => new THREE.MeshBasicMaterial({ map: flagTexture(i), side: THREE.DoubleSide }));
+  [-58, 58].forEach((fxPos, i) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 30, 10), mat(0xdfe6ee, 0.5, 0.4));
+    pole.position.set(fxPos - 11, 30, -100); scene3.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(22, 14), flagMats3[i]);
+    flag.position.set(fxPos, 38, -100);
+    scene3.add(flag); flags3.push(flag);
+  });
   // colourful banners + flags along the far stand roof
   const bannerCols = [0xd8232a, 0xffd83d, 0x1565d8, 0x22c55e, 0xff7ab6, 0xff8c1a];
   for (let i = 0; i < 12; i++) {
@@ -2276,6 +2321,25 @@ $("#btn-store").addEventListener("click", () => { renderStore(); $("#store").cla
 $("#btn-store-close").addEventListener("click", () => $("#store").classList.add("hidden"));
 $("#store").addEventListener("click", (e) => { if (e.target.id === "store") $("#store").classList.add("hidden"); });
 saveStore();
+for (const sel of ["#country-me", "#country-opp"]) {
+  const el = $(sel);
+  if (!el || !el.appendChild) continue;
+  COUNTRIES.forEach(([flag, name], i) => {
+    const opt = document.createElement("option");
+    opt.value = i; opt.textContent = flag + " " + name;
+    el.appendChild(opt);
+  });
+}
+$("#country-me").value = countries[0];
+$("#country-opp").value = countries[1];
+function applyCountries() {
+  countries = [Number($("#country-me").value) || 0, Number($("#country-opp").value) || 0];
+  try { localStorage.setItem("soc-countries", JSON.stringify(countries)); } catch (e) {}
+  refreshStadiumFlags();
+  updateScoreboard();
+}
+$("#country-me").addEventListener("change", applyCountries);
+$("#country-opp").addEventListener("change", applyCountries);
 $("#btn-create").addEventListener("click", createOnline);
 $("#btn-join").addEventListener("click", () => joinOnline($("#join-code").value));
 $("#join-code").addEventListener("keydown", (e) => { if (e.key === "Enter") joinOnline($("#join-code").value); });
