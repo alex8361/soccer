@@ -46,34 +46,34 @@ let guestTarget = null;
 const STORE = {
   balls: [
     { id: "classic", name: "Classic Ball", icon: "⚽", price: 0, base: "#f8f8f8", patch: "#161616" },
-    { id: "fire", name: "Fire Ball", icon: "🔥", price: 30, base: "#ff7a1a", patch: "#7a1500" },
-    { id: "ice", name: "Ice Ball", icon: "❄️", price: 30, base: "#cdefff", patch: "#1d6fd1" },
-    { id: "rainbow", name: "Rainbow Ball", icon: "🌈", price: 50, base: "#ff9ff3", patch: "#6c2bd9" },
-    { id: "gold", name: "Gold Ball", icon: "🏆", price: 80, base: "#ffd83d", patch: "#8a6d00" },
-    { id: "galaxy", name: "Galaxy Ball", icon: "🌌", price: 100, base: "#1b1040", patch: "#ffd83d" },
+    { id: "fire", name: "Fire Ball", icon: "🔥", price: 150, base: "#ff7a1a", patch: "#7a1500" },
+    { id: "ice", name: "Ice Ball", icon: "❄️", price: 150, base: "#cdefff", patch: "#1d6fd1" },
+    { id: "rainbow", name: "Rainbow Ball", icon: "🌈", price: 250, base: "#ff9ff3", patch: "#6c2bd9" },
+    { id: "gold", name: "Gold Ball", icon: "🏆", price: 400, base: "#ffd83d", patch: "#8a6d00" },
+    { id: "galaxy", name: "Galaxy Ball", icon: "🌌", price: 500, base: "#1b1040", patch: "#ffd83d" },
   ],
   players: [
     { id: "classic", name: "Blue vs Red", icon: "👕", price: 0,
       kits: [["#1565d8", "#0f4da8", "#0d2f66"], ["#d8232a", "#a8151d", "#5e0d12"]] },
-    { id: "forest", name: "Green vs Yellow", icon: "🌲", price: 40,
+    { id: "forest", name: "Green vs Yellow", icon: "🌲", price: 200,
       kits: [["#16a34a", "#0f7a37", "#083d1e"], ["#ffd83d", "#d9a400", "#5c4a00"]] },
-    { id: "royal", name: "Purple vs Orange", icon: "👑", price: 60,
+    { id: "royal", name: "Purple vs Orange", icon: "👑", price: 300,
       kits: [["#7c3aed", "#5b21b6", "#2e1065"], ["#ff8c1a", "#d96a00", "#5c2e00"]] },
-    { id: "stealth", name: "Black vs Gold", icon: "🕶️", price: 90,
+    { id: "stealth", name: "Black vs Gold", icon: "🕶️", price: 450,
       kits: [["#1f2937", "#111827", "#000000"], ["#eab308", "#a16207", "#422006"]] },
-    { id: "candy", name: "Pink vs Teal", icon: "🍬", price: 120,
+    { id: "candy", name: "Pink vs Teal", icon: "🍬", price: 600,
       kits: [["#ec4899", "#be185d", "#500724"], ["#14b8a6", "#0f766e", "#042f2e"]] },
   ],
   backgrounds: [
     { id: "day", name: "Blue Sky", icon: "☀️", price: 0,
       sky: ["#1d6fd1", "#3d9be9", "#6fc3f7", "#a5dcff", "#cdefff"], fog: 0xa5dcff },
-    { id: "sunset", name: "Sunset", icon: "🌅", price: 40,
+    { id: "sunset", name: "Sunset", icon: "🌅", price: 200,
       sky: ["#3b2a6d", "#8a3b8f", "#e05a7a", "#ff9a5c", "#ffd9a0"], fog: 0xffc9a3 },
-    { id: "night", name: "Night Game", icon: "🌙", price: 60,
+    { id: "night", name: "Night Game", icon: "🌙", price: 300,
       sky: ["#050914", "#0b1a3a", "#14305e", "#1d4470", "#2a5a8a"], fog: 0x14305e },
-    { id: "snow", name: "Snow Day", icon: "⛄", price: 80,
+    { id: "snow", name: "Snow Day", icon: "⛄", price: 400,
       sky: ["#7fb2d9", "#a8cfe8", "#cfe6f5", "#e8f4fb", "#ffffff"], fog: 0xe8f4fb },
-    { id: "desert", name: "Desert", icon: "🏜️", price: 100,
+    { id: "desert", name: "Desert", icon: "🏜️", price: 500,
       sky: ["#2a7ab8", "#5cb8d9", "#a8dcd0", "#f2d492", "#ffe9b3"], fog: 0xf2d492 },
   ],
 };
@@ -560,10 +560,17 @@ function endGame() {
 }
 
 /* ---------------- computer player (red) ---------------- */
+let cpuTimer = 0, cpuWander = null;
 function cpuThink(dt) {
   const me = game.players[1], b = game.ball;
+  if (game.phase !== "play") { inputs[1] = blankInput(); return; }
+  cpuTimer -= dt;
+  if (cpuTimer > 0) return;          // slow reactions: only rethinks a few times a second
+  cpuTimer = 0.38;
   const inp = blankInput();
-  if (game.phase !== "play") { inputs[1] = inp; return; }
+  if (Math.random() < 0.3) {         // often just wanders instead of chasing perfectly
+    cpuWander = { x: me.x + (Math.random() - 0.5) * 520, y: me.y + (Math.random() - 0.5) * 420 };
+  } else cpuWander = null;
   // Aim: get behind the ball (on the right side of it), then shoot left.
   const targetGoal = { x: FIELD.x, y: H / 2 };
   const gx = targetGoal.x - b.x, gy = targetGoal.y - b.y;
@@ -571,28 +578,28 @@ function cpuThink(dt) {
   const behindX = b.x - (gx / gl) * (PLAYER_R + BALL_R - 4);
   const behindY = b.y - (gy / gl) * (PLAYER_R + BALL_R - 4);
   const ballComingFast = b.vx > 260 && b.x > W * 0.55;
-  let tx = behindX, ty = behindY;
-  if (ballComingFast) { tx = b.x + 30; ty = b.y; }          // block the shot
+  let tx = cpuWander ? cpuWander.x : behindX, ty = cpuWander ? cpuWander.y : behindY;
+  if (ballComingFast && Math.random() < 0.4) { tx = b.x + 30; ty = b.y; }  // usually too slow to block
   const dx = tx - me.x, dy = ty - me.y;
   if (dx < -8) inp.left = true; else if (dx > 8) inp.right = true;
   if (dy < -8) inp.up = true; else if (dy > 8) inp.down = true;
   inp.sprint = false;   // computer gets no speed boost
   const distBall = Math.hypot(b.x - me.x, b.y - me.y);
   const aligned = me.x > b.x - 6;                            // ball is goal-side of me
-  if (distBall < 86 && Math.hypot(b.vx, b.vy) > 430 && me.z === 0) inp.jump = true;
+  if (distBall < 86 && Math.hypot(b.vx, b.vy) > 430 && me.z === 0 && Math.random() < 0.3) inp.jump = true;
   const oppDist = Math.hypot(game.players[0].x - me.x, game.players[0].y - me.y);
-  if (me.rainbowCd <= 0 && distBall < PLAYER_R + BALL_R + 16 && oppDist < 150 && Math.random() < dt * 0.55) {
+  if (me.rainbowCd <= 0 && distBall < PLAYER_R + BALL_R + 16 && oppDist < 150 && Math.random() < 0.06) {
     me.aim = Math.PI;   // flick it over you, toward your goal
     inp.rainbow = true;
   }
-  if (me.dribbleCd <= 0 && game.ball.owner === 1 && oppDist < 170 && Math.random() < dt * 2.2) inp.dribble = true;
-  if (me.stealCd <= 0 && oppDist < 130 && distBall > 40 && distBall < 105 && Math.random() < dt * 1.4) {
+  if (me.dribbleCd <= 0 && game.ball.owner === 1 && oppDist < 170 && Math.random() < 0.18) inp.dribble = true;
+  if (me.stealCd <= 0 && oppDist < 130 && distBall > 40 && distBall < 105 && Math.random() < 0.14) {
     me.aim = Math.PI;
     inp.steal = true;
   }
-  if (distBall < PLAYER_R + BALL_R + 14 && aligned) {
-    // face the goal before kicking
-    me.aim = Math.atan2(targetGoal.y - me.y, targetGoal.x - me.x);
+  if (distBall < PLAYER_R + BALL_R + 14 && aligned && Math.random() < 0.55) {
+    // sloppy aim: often kicks wide of your goal
+    me.aim = Math.atan2(targetGoal.y - me.y, targetGoal.x - me.x) + (Math.random() - 0.5) * 0.85;
     inp.kick = true;
   }
   inputs[1] = inp;
@@ -816,9 +823,9 @@ function showEnd() {
   let coinMsg = "";
   if (!coinsAwarded && a !== b && (mode === "local" || (a > b ? 0 : 1) === myIndex)) {
     coinsAwarded = true;
-    storeState.coins += 10;
+    storeState.coins += 50;
     saveStore();
-    coinMsg = "<br>🪙 <b>+10 coins!</b> You now have <b>" + storeState.coins + "</b> coins — spend them in the Store.";
+    coinMsg = "<br>🪙 <b>+50 coins!</b> You now have <b>" + storeState.coins + "</b> coins — spend them in the Store.";
   }
   const title = a === b ? "🤝 It's a tie!" : "🏆 " + names[a > b ? 0 : 1] + " wins!";
   $("#panel-title").textContent = title;
