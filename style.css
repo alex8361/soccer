@@ -33,7 +33,28 @@ h1 { font-size: clamp(26px, 5vw, 42px); text-shadow: 0 3px 0 rgba(0,0,0,.35); }
   font-variant-numeric: tabular-nums;
 }
 
-#wrap { position: relative; width: min(1120px, 98vw); aspect-ratio: 2100 / 1250; }
+#layout { display: flex; gap: 14px; align-items: flex-start; width: min(1340px, 99vw); justify-content: center; }
+#sidebar {
+  flex: 0 0 212px; background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.25);
+  border-radius: 14px; padding: 14px 14px 10px; font-size: 14px; line-height: 1.35;
+}
+#sidebar h3 { font-size: 17px; margin-bottom: 10px; }
+#sidebar h4 { font-size: 14px; margin: 14px 0 8px; opacity: .92; }
+#sidebar ul { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+#sidebar li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#sidebar .keys { display: inline-flex; gap: 3px; min-width: 86px; }
+#sidebar kbd {
+  background: #fff; color: #14301c; border-radius: 6px; padding: 2px 7px;
+  font: 800 12.5px system-ui, sans-serif; box-shadow: 0 3px 0 rgba(0,0,0,.4);
+}
+#sidebar .blue-t { color: #7db8ff; } #sidebar .red-t { color: #ff9a9a; }
+#sidebar .side-note { margin-top: 14px; opacity: .85; font-size: 13px; }
+#wrap { position: relative; flex: 1 1 auto; min-width: 0; width: min(1120px, 98vw); aspect-ratio: 2100 / 1250; }
+@media (max-width: 820px) {
+  #layout { flex-direction: column; align-items: center; }
+  #sidebar { flex: none; width: min(1120px, 98vw); order: 2; }
+  #sidebar ul { flex-direction: row; flex-wrap: wrap; }
+}
 canvas {
   position: absolute; inset: 0;
   width: 100%; height: 100%; display: block;
@@ -162,3 +183,11 @@ button.big:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.
   box-shadow: 0 6px 0 rgba(0,0,0,.35);
 }
 #btn-slide:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+
+#btn-steal {
+  width: 76px; height: 76px; border-radius: 50%; border: none; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #d6ffd6, #22c55e);
+  color: #063d1a; font-size: 15px; font-weight: 900; touch-action: none;
+  box-shadow: 0 6px 0 rgba(0,0,0,.35);
+}
+#btn-steal:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.35); }

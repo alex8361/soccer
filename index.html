@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Soccer — 2 Player</title>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 </head>
 <body>
 <header>
   <h1>⚽ Soccer</h1>
-  <div id="build">BUILD V19</div>
+  <div id="build">BUILD V20</div>
 </header>
 
 <div id="scoreboard">
@@ -24,6 +24,30 @@
   <span id="rainbow-blue" class="rainbow-pill blue-pill">🌈 Rainbow ready (C/E)</span>
   <span id="rainbow-red" class="rainbow-pill red-pill">🌈 Rainbow ready (C/E)</span>
 </div>
+
+<div id="layout">
+<aside id="sidebar">
+  <h3>⌨️ Keyboard moves</h3>
+  <ul id="moves">
+    <li><span class="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></span> Move / sidestep</li>
+    <li><span class="keys"><kbd>Space</kbd></span> Jump</li>
+    <li><span class="keys"><kbd>X</kbd></span> Kick (in air = header)</li>
+    <li><span class="keys"><kbd>R</kbd><kbd>F</kbd></span> 🦶 Steal the ball</li>
+    <li><span class="keys"><kbd>Q</kbd><kbd>Z</kbd></span> Slide tackle</li>
+    <li><span class="keys"><kbd>E</kbd><kbd>C</kbd></span> 🌈 Rainbow flick <small>30s</small></li>
+    <li><span class="keys"><kbd>Shift</kbd></span> Sprint</li>
+  </ul>
+  <h4>2 players, same keyboard</h4>
+  <ul id="moves-local">
+    <li><b class="blue-t">Blue</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</li>
+    <li><b class="blue-t">Blue</b> <kbd>F</kbd> kick · <kbd>G</kbd> jump</li>
+    <li><b class="blue-t">Blue</b> <kbd>H</kbd> rainbow · <kbd>J</kbd> slide · <kbd>T</kbd> steal</li>
+    <li><b class="red-t">Red</b> <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move</li>
+    <li><b class="red-t">Red</b> <kbd>/</kbd> kick · <kbd>.</kbd> jump</li>
+    <li><b class="red-t">Red</b> <kbd>,</kbd> rainbow · <kbd>M</kbd> slide · <kbd>N</kbd> steal</li>
+  </ul>
+  <p class="side-note">Dribble close, then steal, slide, or rainbow-flick past your opponent and the goalie!</p>
+</aside>
 
 <div id="wrap">
   <canvas id="game3d" width="2100" height="1250"></canvas>
@@ -38,13 +62,13 @@
     <button data-dir="down" class="dpad-btn" id="dpad-down">▼</button>
     <button data-dir="right" class="dpad-btn" id="dpad-right">▶</button>
   </div>
-  <div id="touch-buttons"><button id="btn-slide">SLIDE</button><button id="btn-rainbow">🌈</button><button id="btn-jump">JUMP</button><button id="btn-kick">KICK</button></div>
+  <div id="touch-buttons"><button id="btn-steal">STEAL</button><button id="btn-slide">SLIDE</button><button id="btn-rainbow">🌈</button><button id="btn-jump">JUMP</button><button id="btn-kick">KICK</button></div>
 </div>
 
   <div id="overlay">
     <div id="panel">
       <h2 id="panel-title">Play soccer with a friend!</h2>
-      <p id="panel-msg">Move with the <b>arrow keys</b>. <b>Space</b> jumps, <b>X</b> kicks, <b>C</b>/<b>E</b> rainbow flicks over your opponent (once every 30 seconds), <b>Z</b>/<b>Q</b> slide tackles them. Hold <b>Shift</b> to run fast.</p>
+      <p id="panel-msg">Move with the <b>arrow keys</b>. <b>Space</b> jumps, <b>X</b> kicks, <b>C</b>/<b>E</b> rainbow flicks over your opponent (once every 30 seconds), <b>Z</b>/<b>Q</b> slide tackles them, <b>R</b>/<b>F</b> steals the ball. Hold <b>Shift</b> to run fast.</p>
 
       <label id="name-row">Your name
         <input id="player-name" maxlength="12" placeholder="Player" autocomplete="off">
@@ -74,17 +98,17 @@
 
       <p id="status"></p>
       <p id="controls-help">
-        Online / vs Computer: <b>← ↑ ↓ →</b> move · <b>Space</b> jump · <b>X</b> kick · <b>C</b> or <b>E</b> rainbow flick (30s cooldown) · <b>Z</b> or <b>Q</b> slide tackle · <b>Shift</b> sprint<br>
+        Online / vs Computer: <b>← ↑ ↓ →</b> move · <b>Space</b> jump · <b>X</b> kick · <b>C</b> or <b>E</b> rainbow flick (30s cooldown) · <b>Z</b> or <b>Q</b> slide tackle · <b>R</b> or <b>F</b> steal · <b>Shift</b> sprint<br>
         Up/Down sidesteps sideways across the field. Jump, then kick in the air to head the ball!<br>
-        Same keyboard: Blue <b>W A S D</b> move, <b>F</b> kick, <b>G</b> jump, <b>H</b> rainbow, <b>J</b> slide · Red <b>← ↑ ↓ →</b> move, <b>/</b> kick, <b>.</b> jump, <b>,</b> rainbow, <b>M</b> slide
+        Same keyboard: Blue <b>W A S D</b> move, <b>F</b> kick, <b>G</b> jump, <b>H</b> rainbow, <b>J</b> slide, <b>T</b> steal · Red <b>← ↑ ↓ →</b> move, <b>/</b> kick, <b>.</b> jump, <b>,</b> rainbow, <b>M</b> slide, <b>N</b> steal
       </p>
     </div>
   </div>
 </div>
-
+</div>
 
 <p id="hint">First to score the most goals in 2 minutes wins. Good luck!</p>
 
-<script src="game.js?v=19"></script>
+<script src="game.js?v=20"></script>
 </body>
 </html>

@@ -44,19 +44,20 @@ let confetti = [];
 let guestTarget = null;      // latest state from host (guest smooths toward it)
 let sendTimer = 0, inputTimer = 0;
 
-const blankInput = () => ({ up: false, down: false, left: false, right: false, kick: false, jump: false, rainbow: false, slide: false, sprint: false });
+const blankInput = () => ({ up: false, down: false, left: false, right: false, kick: false, jump: false, rainbow: false, slide: false, steal: false, sprint: false });
 let inputs = [blankInput(), blankInput()];   // what each player is pressing
 let prevKick = [false, false];
 let prevJump = [false, false];
 let prevRainbow = [false, false];
 let prevSlide = [false, false];
+let prevSteal = [false, false];
 
 function newPlayer(i) {
   return {
     x: i === 0 ? FIELD.x + 340 : FIELD.x + FIELD.w - 340,
     y: H / 2, vx: 0, vy: 0,
     dir: i === 0 ? 0 : Math.PI,   // facing angle
-    kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0, aim: i === 0 ? 0 : Math.PI, strafe: 0, rainbowCd: 0, flickT: 0, slideT: 0, slideCd: 0, slideDir: 0, fallT: 0,
+    kickCd: 0, runPhase: 0, moving: false, z: 0, vz: 0, kickT: 0, aim: i === 0 ? 0 : Math.PI, strafe: 0, rainbowCd: 0, flickT: 0, slideT: 0, slideCd: 0, slideDir: 0, fallT: 0, stealCd: 0,
   };
 }
 function newGoalie(i) {
@@ -109,6 +110,7 @@ function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
 function stepPlayer(p, inp, dt) {
   if (p.slideCd > 0) p.slideCd = Math.max(0, p.slideCd - dt);
+  if (p.stealCd > 0) p.stealCd = Math.max(0, p.stealCd - dt);
   if (p.fallT > 0) {                       // knocked down by a slide tackle
     p.fallT -= dt;
     p.moving = false; p.strafe = 0;
@@ -258,6 +260,26 @@ function stepGoalies(dt) {
   });
 }
 
+const STEAL_COOLDOWN = 3;
+function trySteal(i) {
+  const p = game.players[i], opp = game.players[1 - i], b = game.ball;
+  if (p.stealCd > 0 || p.fallT > 0 || p.slideT > 0 || p.z > 0) return;
+  p.stealCd = STEAL_COOLDOWN;
+  p.kickT = 0.3;   // poke animation
+  const dBall = Math.hypot(b.x - p.x, b.y - p.y);
+  const dOpp = Math.hypot(opp.x - p.x, opp.y - p.y);
+  if ((b.z || 0) > 42 || dBall > 105 || dOpp > 150) { beep(200, 0.08, "sine", 0.05); return; }  // whiff
+  // poke it away from the opponent, toward your own feet / running direction
+  const aim = p.aim == null ? p.dir : p.aim;
+  b.vx = Math.cos(aim) * 430 + p.vx * 0.45;
+  b.vy = Math.sin(aim) * 430 + p.vy * 0.45;
+  b.stealGrace = 0.65; b.stealOwner = i;          // you keep it while it settles at your feet
+  opp.kickCd = Math.max(opp.kickCd, 0.55);        // opponent can't instantly win it back
+  opp.vx += Math.cos(aim) * 90; opp.vy += Math.sin(aim) * 90;   // little stumble
+  beep(760, 0.12, "triangle", 0.16);
+  beep(1140, 0.14, "triangle", 0.12, 0.07);
+}
+
 function stepBall(dt) {
   const b = game.ball;
   if ((b.z || 0) > 0 || (b.vz || 0) > 0) {
@@ -266,6 +288,7 @@ function stepBall(dt) {
     if (b.z <= 0) { b.z = 0; b.vz = Math.abs(b.vz) > 240 ? -b.vz * 0.42 : 0; }
   }
   if (b.trail > 0) b.trail -= dt;
+  if (b.stealGrace > 0) b.stealGrace -= dt;
   b.x += b.vx * dt;
   b.y += b.vy * dt;
   const friction = Math.pow((b.z || 0) > 12 ? 0.86 : 0.32, dt);   // air vs grass
@@ -319,11 +342,12 @@ function stepBall(dt) {
   // up/down the field (sidestepping) too
   if ((b.z || 0) <= 28 && (b.vz || 0) <= 220 && Math.hypot(b.vx, b.vy) < 560) {
     let owner = null, ownerD = 1e9;
-    for (const p of game.players) {
-      if (p.z > 38 || p.fallT > 0 || p.slideT > 0 || p.kickT > 0) continue;
+    game.players.forEach((p, pi) => {
+      if (p.z > 38 || p.fallT > 0 || p.slideT > 0 || p.kickT > 0) return;
+      if ((b.stealGrace || 0) > 0 && b.stealOwner !== pi) return;
       const d = Math.hypot(b.x - p.x, b.y - p.y);
       if (d < PLAYER_R + BALL_R + 44 && d < ownerD) { owner = p; ownerD = d; }
-    }
+    });
     if (owner) {
       const sp = Math.hypot(owner.vx, owner.vy);
       if (sp > 24) {
@@ -376,6 +400,7 @@ function kickoff() {
   prevJump = [false, false];
   prevRainbow = [false, false];
   prevSlide = [false, false];
+  prevSteal = [false, false];
 }
 
 function simulate(dt) {
@@ -404,6 +429,8 @@ function simulate(dt) {
     prevRainbow[i] = inputs[i].rainbow;
     if (inputs[i].slide && !prevSlide[i]) trySlide(i);
     prevSlide[i] = inputs[i].slide;
+    if (inputs[i].steal && !prevSteal[i]) trySteal(i);
+    prevSteal[i] = inputs[i].steal;
     checkSlideHits(i);
   }
   // players bump into each other
@@ -449,6 +476,10 @@ function cpuThink(dt) {
   if (me.rainbowCd <= 0 && distBall < PLAYER_R + BALL_R + 16 && oppDist < 150 && Math.random() < dt * 0.55) {
     me.aim = Math.PI;   // flick it over you, toward your goal
     inp.rainbow = true;
+  }
+  if (me.stealCd <= 0 && oppDist < 130 && distBall > 40 && distBall < 105 && Math.random() < dt * 1.4) {
+    me.aim = Math.PI;
+    inp.steal = true;
   }
   if (me.slideCd <= 0 && oppDist < 120 && distBall > 55 && Math.random() < dt * 0.8) {
     me.aim = Math.atan2(b.y - me.y, b.x - me.x);
@@ -714,12 +745,12 @@ function refreshInputs(sendNow) {
     inputs[0] = {
       up: k.has("w") || k.has("W"), down: k.has("s") || k.has("S"),
       left: k.has("a") || k.has("A"), right: k.has("d") || k.has("D"),
-      kick: k.has("f") || k.has("F"), jump: k.has("g") || k.has("G"), rainbow: k.has("h") || k.has("H"), slide: k.has("j") || k.has("J"), sprint: k.has("Shift"),
+      kick: k.has("f") || k.has("F"), jump: k.has("g") || k.has("G"), rainbow: k.has("h") || k.has("H"), slide: k.has("j") || k.has("J"), steal: k.has("t") || k.has("T"), sprint: k.has("Shift"),
     };
     inputs[1] = {
       up: k.has("ArrowUp"), down: k.has("ArrowDown"),
       left: k.has("ArrowLeft"), right: k.has("ArrowRight"),
-      kick: k.has("/") || k.has("Enter"), jump: k.has("."), rainbow: k.has(","), slide: k.has("m") || k.has("M"), sprint: k.has("Shift"),
+      kick: k.has("/") || k.has("Enter"), jump: k.has("."), rainbow: k.has(","), slide: k.has("m") || k.has("M"), steal: k.has("n") || k.has("N"), sprint: k.has("Shift"),
     };
   } else if (mode === "host" || mode === "cpu" || mode === "guest") {
     const mine = {
@@ -731,6 +762,7 @@ function refreshInputs(sendNow) {
       jump: k.has(" ") || touch.jump,
       rainbow: k.has("c") || k.has("C") || k.has("v") || k.has("V") || k.has("e") || k.has("E") || touch.rainbow,
       slide: k.has("z") || k.has("Z") || k.has("b") || k.has("B") || k.has("q") || k.has("Q") || touch.slide,
+      steal: k.has("r") || k.has("R") || k.has("f") || k.has("F") || touch.steal,
       sprint: k.has("Shift"),
     };
     inputs[myIndex] = mine;
@@ -747,6 +779,10 @@ document.querySelectorAll(".dpad-btn").forEach((btn) => {
   btn.addEventListener("pointerleave", off);
   btn.addEventListener("pointercancel", off);
 });
+const stealBtn = $("#btn-steal");
+stealBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); touch.steal = true; refreshInputs(true); });
+["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
+  stealBtn.addEventListener(ev, (e) => { e.preventDefault(); touch.steal = false; refreshInputs(true); }));
 const slideBtn = $("#btn-slide");
 slideBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); touch.slide = true; refreshInputs(true); });
 ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
