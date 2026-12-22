@@ -597,7 +597,7 @@ function simulate(dt) {
     game.ball.x += game.ball.vx * dt * 0.3;
     game.ball.y += game.ball.vy * dt * 0.3;
     if (game.phaseT <= 0) {
-      if (game.timeLeft <= 0) endGame(); else kickoff();
+      if (game.score[0] >= 5 || game.score[1] >= 5 || game.timeLeft <= 0) endGame(); else kickoff();   // first to 5 wins
     }
     return;
   }
