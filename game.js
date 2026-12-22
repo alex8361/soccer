@@ -640,10 +640,19 @@ function simulate(dt) {
   stepBall(dt);
 }
 
+let celebT = 0;
 function endGame() {
   game.phase = "over";
   sndWhistle();
-  showEnd();
+  celebT = performance.now();
+  const winner = game.score[0] === game.score[1] ? -1 : game.score[0] > game.score[1] ? 0 : 1;
+  if (winner >= 0) {
+    // victory lap first: winner runs across the field holding their country flag
+    showOverlay(false);
+    burstConfetti(W / 2); burstConfetti(FIELD.x + 200); burstConfetti(FIELD.x + FIELD.w - 200);
+    [523, 659, 784, 1046].forEach((f, k) => beep(f, 0.35, "triangle", 0.16, k * 0.16));
+    setTimeout(showEnd, 5200);
+  } else showEnd();
 }
 
 /* ---------------- computer player (red) ---------------- */
@@ -1194,7 +1203,7 @@ function applyGuestState(dt) {
   game.score = s.score; game.timeLeft = s.timeLeft;
   const wasOver = game.phase === "over";
   game.phase = s.phase; game.scorer = s.scorer;
-  if (game.phase === "over" && !wasOver) { sndWhistle(); showEnd(); }
+  if (game.phase === "over" && !wasOver) { celebT = performance.now(); sndWhistle(); setTimeout(showEnd, game.score[0] === game.score[1] ? 0 : 5200); }
   updateScoreboard();
 }
 
@@ -1207,7 +1216,7 @@ const S3 = 0.1;                                   // logical px -> 3D units
 const X3 = (x) => (x - W / 2) * S3;
 const Z3 = (y) => (y - H / 2) * S3;
 let renderer3 = null, scene3 = null, camera3 = null, failed3 = false;
-let players3 = [], goalies3 = [], defenders3 = [], ball3 = null, arrow3 = null, confetti3 = [], flagMats3 = [];
+let players3 = [], goalies3 = [], defenders3 = [], ball3 = null, arrow3 = null, confetti3 = [], flagMats3 = [], celebFlag3 = null, celebFlagMat3 = null;
 let prevBall3 = null, flags3 = [];
 
 function canvasTexture(w, h, drawFn) {
@@ -2156,6 +2165,15 @@ function init3D() {
   );
   arrow3.rotation.x = Math.PI;
   scene3.add(arrow3);
+  // victory-lap flag the winner carries across the field
+  celebFlag3 = new THREE.Group();
+  const cpole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 13, 8), mat(0xdfe6ee, 0.5, 0.4));
+  cpole.position.y = 6.5; celebFlag3.add(cpole);
+  celebFlagMat3 = new THREE.MeshBasicMaterial({ map: flagTexture(0), side: THREE.DoubleSide });
+  const cflag = new THREE.Mesh(new THREE.PlaneGeometry(11, 6.9), celebFlagMat3);
+  cflag.position.set(-5.6, 9.4, 0); celebFlag3.add(cflag);
+  celebFlag3.visible = false;
+  scene3.add(celebFlag3);
   return true;
 }
 
@@ -2257,8 +2275,31 @@ function updateBanner() {
 
 function draw3D(dt) {
   const now = performance.now();
-  animatePlayer3(players3[0], game.players[0], 0, now);
-  animatePlayer3(players3[1], game.players[1], 1, now);
+  const winner = game.phase === "over" && game.score[0] !== game.score[1] ? (game.score[0] > game.score[1] ? 0 : 1) : -1;
+  if (winner >= 0 && celebFlag3) {
+    // victory lap: winner runs across the whole field holding their country flag
+    const lap = ((now - celebT) / 5200) % 1;
+    const cx = FIELD.x + 60 + lap * (FIELD.w - 120);
+    const fake = Object.assign({}, game.players[winner], {
+      x: cx, y: H / 2 + Math.sin(lap * Math.PI * 4) * 60, dir: 0, aim: 0,
+      moving: true, vx: 320, vy: 0, z: Math.abs(Math.sin(now / 160)) * 26,
+      runPhase: now / 85, kickT: 0, flickT: 0, slideT: 0, fallT: 0, strafe: 0,
+    });
+    animatePlayer3(players3[winner], fake, winner, now);
+    animatePlayer3(players3[1 - winner], game.players[1 - winner], 1 - winner, now);
+    celebFlag3.visible = true;
+    celebFlag3.position.set(X3(cx) + 1.2, (fake.z || 0) * S3 + 2.5, Z3(fake.y));
+    celebFlag3.rotation.z = Math.sin(now / 200) * 0.12;
+    if (celebFlagMat3.userData.winner !== winner) {
+      celebFlagMat3.userData.winner = winner;
+      celebFlagMat3.map = flagTexture(winner); celebFlagMat3.needsUpdate = true;
+    }
+    if (Math.random() < dt * 2.2) burstConfetti(cx);
+  } else {
+    if (celebFlag3) celebFlag3.visible = false;
+    animatePlayer3(players3[0], game.players[0], 0, now);
+    animatePlayer3(players3[1], game.players[1], 1, now);
+  }
   animatePlayer3(goalies3[0], game.goalies[0], 2, now);
   animatePlayer3(goalies3[1], game.goalies[1], 3, now);
   animatePlayer3(defenders3[0], game.defenders[0], 4, now);
