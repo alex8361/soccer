@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Soccer — 2 Player</title>
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 </head>
 <body>
 <header>
   <h1>⚽ Soccer</h1>
-  <div id="build">BUILD V22</div>
+  <div id="build">BUILD V23</div>
 </header>
 
 <div id="scoreboard">
@@ -62,7 +62,13 @@
     <button data-dir="down" class="dpad-btn" id="dpad-down">▼</button>
     <button data-dir="right" class="dpad-btn" id="dpad-right">▶</button>
   </div>
-  <div id="touch-buttons"><button id="btn-steal">STEAL</button><button id="btn-slide">SLIDE</button><button id="btn-rainbow">🌈</button><button id="btn-jump">JUMP</button><button id="btn-kick">KICK</button></div>
+  <div id="touch-buttons">
+    <div class="btn-wrap"><button id="btn-steal">STEAL</button><span class="btn-key">press <b>R</b> or <b>F</b></span></div>
+    <div class="btn-wrap"><button id="btn-slide">SLIDE</button><span class="btn-key">press <b>Q</b> or <b>Z</b></span></div>
+    <div class="btn-wrap"><button id="btn-rainbow">🌈</button><span class="btn-key">press <b>E</b> or <b>C</b></span></div>
+    <div class="btn-wrap"><button id="btn-jump">JUMP</button><span class="btn-key">press <b>Space</b></span></div>
+    <div class="btn-wrap"><button id="btn-kick">KICK</button><span class="btn-key">press <b>X</b></span></div>
+  </div>
 </div>
 
   <div id="overlay">
@@ -109,6 +115,6 @@
 
 <p id="hint">First to score the most goals in 2 minutes wins. Good luck!</p>
 
-<script src="game.js?v=22"></script>
+<script src="game.js?v=23"></script>
 </body>
 </html>
