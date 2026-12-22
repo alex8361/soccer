@@ -315,14 +315,14 @@ function stepGoalies(dt) {
   game.goalies.forEach((g, i) => {
     if (g.saveT > 0) g.saveT -= dt;
     // patrol side to side across the goal mouth at all times, never stopping
-    const patrol = H / 2 + Math.sin(goalieT / 1.5 + i * 2.1) * (GOAL_H / 2 - 42);
+    const patrol = H / 2 + Math.sin(goalieT / 0.8 + i * 2.1) * (GOAL_H / 2 - 42);
     const targetY = clamp(patrol, GOAL_Y + 42, GOAL_Y + GOAL_H - 42);
     const dy = targetY - g.y;
-    g.vy = clamp(dy * 3, -150, 150);   // slow goalies: shots can beat them
+    g.vy = clamp(dy * 5, -320, 320);   // fast pacing goalies
     g.y += g.vy * dt;
     g.moving = Math.abs(g.vy) > 8;
     g.strafe = g.moving ? Math.sign(g.vy) : 0;    // sidestepping across the goal
-    if (g.moving) g.runPhase += dt * 7;
+    if (g.moving) g.runPhase += dt * 13;
     // step out a little when the ball gets close
     const distBall = Math.hypot(b.x - g.x, b.y - g.y);
     const homeX = i === 0 ? FIELD.x + 58 : FIELD.x + FIELD.w - 58;
