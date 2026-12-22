@@ -308,21 +308,21 @@ function checkSlideHits(i) {
   }
 }
 
+let goalieT = 0;
 function stepGoalies(dt) {
+  goalieT += dt;
   const b = game.ball;
   game.goalies.forEach((g, i) => {
     if (g.saveT > 0) g.saveT -= dt;
-    const inMyHalf = i === 0 ? b.x < W / 2 : b.x > W / 2;
-    // track the ball across the goal mouth; patrol side to side when it's far
-    const patrol = H / 2 + Math.sin(performance.now() / 1400 + i * 2.1) * (GOAL_H / 2 - 55);
-    const targetY = clamp(inMyHalf ? b.y : patrol, GOAL_Y + 42, GOAL_Y + GOAL_H - 42);
+    // patrol side to side across the goal mouth at all times, never stopping
+    const patrol = H / 2 + Math.sin(goalieT / 1.5 + i * 2.1) * (GOAL_H / 2 - 42);
+    const targetY = clamp(patrol, GOAL_Y + 42, GOAL_Y + GOAL_H - 42);
     const dy = targetY - g.y;
-    const speed = inMyHalf ? 330 : 190;
-    g.vy = clamp(dy * 6, -speed, speed);
+    g.vy = clamp(dy * 3, -150, 150);   // slow goalies: shots can beat them
     g.y += g.vy * dt;
-    g.moving = Math.abs(g.vy) > 26;
+    g.moving = Math.abs(g.vy) > 8;
     g.strafe = g.moving ? Math.sign(g.vy) : 0;    // sidestepping across the goal
-    if (g.moving) g.runPhase += dt * 12;
+    if (g.moving) g.runPhase += dt * 7;
     // step out a little when the ball gets close
     const distBall = Math.hypot(b.x - g.x, b.y - g.y);
     const homeX = i === 0 ? FIELD.x + 58 : FIELD.x + FIELD.w - 58;
