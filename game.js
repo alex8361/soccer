@@ -1387,8 +1387,8 @@ function buildStadium() {
   }
 
   // advertising boards
-  const ads = [["⚽ SOCCER", "#0b3d91", "#fff"], ["GOAL!", "#d8232a", "#fff"],
-               ["⭐ PLAY FAIR", "#ffd83d", "#333"], ["🏆 CHAMPIONS", "#0a7a42", "#fff"]];
+  const ads = [["🏆 WORLD CUP", "#0b3d91", "#ffd83d"], ["⚽ FOOTBALL UNITES", "#d8232a", "#fff"],
+               ["⭐ THE FINAL", "#ffd83d", "#0b3d91"], ["🌍 ONE WORLD", "#0a7a42", "#fff"]];
   let ai = 0;
   const board = (x, z, rotY) => {
     const [text, bg, fg] = ads[ai++ % ads.length];
@@ -1407,24 +1407,47 @@ function buildStadium() {
   crowd.wrapS = THREE.RepeatWrapping; crowd.repeat.set(3, 1);
   const standMat = new THREE.MeshStandardMaterial({ map: crowd, roughness: 0.9 });
   const concrete = mat(0x8d99ae, 0.9);
+  const ribbonTex = canvasTexture(1024, 64, (g, w, h) => {
+    g.fillStyle = "#0b3d91"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#ffd83d"; g.font = "900 40px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillText("🏆 WORLD CUP FINAL 🏆   ⚽   🏆 WORLD CUP FINAL 🏆", w / 2, 45);
+  });
+  ribbonTex.wrapS = THREE.RepeatWrapping; ribbonTex.repeat.set(2, 1);
   const stand = (w, x, z, rotY, height) => {
     const g = new THREE.Group();
-    const tiers = new THREE.Mesh(new THREE.BoxGeometry(w, height, 13), standMat);
-    tiers.position.y = height / 2; tiers.rotation.x = 0.32;
-    g.add(tiers);
-    const base = box(w, 2.2, 14.5, concrete, 0, 1.1, 0); g.add(base);
-    const roof = box(w + 3, 0.5, 16, mat(0x274156, 0.7), 0, height + 3.4, -1.5);
-    roof.rotation.x = 0.16; g.add(roof);
-    for (let px = -w / 2 + 4; px < w / 2; px += 16) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, height + 3.4, 8), concrete);
-      p.position.set(px, (height + 3.4) / 2, -7); g.add(p);
+    // three steep tiers of fans, like a World Cup bowl
+    for (let t = 0; t < 3; t++) {
+      const th = height / 3;
+      const tier = new THREE.Mesh(new THREE.BoxGeometry(w, th + 2, 9), standMat);
+      tier.position.set(0, th / 2 + t * th, -t * 6.5);
+      tier.rotation.x = 0.38;
+      g.add(tier);
+      // LED ribbon board between tiers
+      const ribbon = new THREE.Mesh(new THREE.BoxGeometry(w, 1.7, 0.4),
+        new THREE.MeshBasicMaterial({ map: ribbonTex }));
+      ribbon.position.set(0, (t + 1) * th + 0.6, -t * 6.5 + 4.6);
+      g.add(ribbon);
+    }
+    const base = box(w, 2.2, 15, concrete, 0, 1.1, 2); g.add(base);
+    // sweeping white roof with truss edge + floodlight ring underneath
+    const roof = box(w + 6, 0.7, 30, mat(0xf2f5f8, 0.55), 0, height + 6.5, -9);
+    roof.rotation.x = 0.14; g.add(roof);
+    const truss = box(w + 6, 1.6, 0.8, mat(0x9fb4c8, 0.5, 0.5), 0, height + 4.6, 4.5);
+    g.add(truss);
+    for (let px = -w / 2 + 6; px < w / 2; px += 15) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 0.4),
+        new THREE.MeshBasicMaterial({ color: 0xfff6cf }));
+      lamp.position.set(px, height + 3.4, 4.2);
+      g.add(lamp);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, height + 6.5, 8), concrete);
+      p.position.set(px, (height + 6.5) / 2, -20); g.add(p);
     }
     g.position.set(x, 0, z); g.rotation.y = rotY;
     scene3.add(g);
   };
-  stand(245, 0, -88, 0, 18);
-  stand(165, -136, 0, Math.PI / 2, 15);
-  stand(165, 136, 0, -Math.PI / 2, 15);
+  stand(260, 0, -92, 0, 30);
+  stand(180, -142, 0, Math.PI / 2, 26);
+  stand(180, 142, 0, -Math.PI / 2, 26);
   // no near stand: it would block the perfectly-side camera
 
   // floodlights
@@ -1541,19 +1564,19 @@ function buildBackdrop() {
     g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 8; g.strokeRect(14, 14, w - 28, h - 28);
     g.fillStyle = "#fff"; g.textAlign = "center";
     g.font = "900 118px system-ui, sans-serif";
-    g.fillText("⚽ SOCCER ⚽", w / 2, 148);
+    g.fillText("🏆 WORLD CUP 🏆", w / 2, 148);
     g.font = "800 58px system-ui, sans-serif"; g.fillStyle = "#ffd83d";
-    g.fillText("BLUE  vs  RED", w / 2, 238);
+    g.fillText("THE FINAL · BLUE vs RED", w / 2, 238);
   });
-  const frame = box(64, 21, 1.6, mat(0x1b2432, 0.6), 0, 33.5, -97);
+  const frame = box(76, 25, 1.6, mat(0x1b2432, 0.6), 0, 44, -104);
   scene3.add(frame);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(60, 18.75),
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(72, 22.5),
     new THREE.MeshBasicMaterial({ map: screenTex }));
-  screen.position.set(0, 33.5, -96.1);
+  screen.position.set(0, 44, -103.1);
   scene3.add(screen);
-  for (const sx of [-26, 26]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 24, 10), mat(0x555f6e, 0.6, 0.4));
-    post.position.set(sx, 12, -98); scene3.add(post);
+  for (const sx of [-32, 32]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 34, 10), mat(0x555f6e, 0.6, 0.4));
+    post.position.set(sx, 17, -105); scene3.add(post);
   }
   // colourful banners + flags along the far stand roof
   const bannerCols = [0xd8232a, 0xffd83d, 0x1565d8, 0x22c55e, 0xff7ab6, 0xff8c1a];
@@ -1561,13 +1584,13 @@ function buildBackdrop() {
     const bx = -110 + i * 20;
     const banner = new THREE.Mesh(new THREE.PlaneGeometry(15, 3.4),
       new THREE.MeshStandardMaterial({ color: bannerCols[i % bannerCols.length], side: THREE.DoubleSide, roughness: 0.85 }));
-    banner.position.set(bx, 20.6, -79.5);
+    banner.position.set(bx, 31.5, -84);
     scene3.add(banner); flags3.push(banner);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 8.5, 8), mat(0xdfe6ee, 0.5, 0.4));
-    pole.position.set(bx + 8.6, 27.5, -88); scene3.add(pole);
+    pole.position.set(bx + 8.6, 40, -98); scene3.add(pole);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.7),
       new THREE.MeshStandardMaterial({ color: bannerCols[(i + 3) % bannerCols.length], side: THREE.DoubleSide, roughness: 0.85 }));
-    flag.position.set(bx + 10.9, 30.6, -88);
+    flag.position.set(bx + 10.9, 43.2, -98);
     scene3.add(flag); flags3.push(flag);
   }
   // floodlight glow halos
