@@ -126,11 +126,17 @@ function newGoalie(i) {
     runPhase: 0, moving: false, strafe: 0, z: 0, vz: 0, kickT: 0, flickT: 0, slideT: 0, fallT: 0, saveT: 0,
   };
 }
+function newDefender(i) {
+  const d = newGoalie(i);
+  d.x = i === 0 ? FIELD.x + 260 : FIELD.x + FIELD.w - 260;   // on the bigger box line
+  return d;
+}
 let game = null;
 function resetGame(keepScore) {
   game = {
     players: [newPlayer(0), newPlayer(1)],
     goalies: [newGoalie(0), newGoalie(1)],   // automatic, one in front of each goal
+    defenders: [newDefender(0), newDefender(1)],  // pace on the bigger box line
     ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, spin: 0, z: 0, vz: 0, trail: 0, owner: -1 },  // owner: first touch keeps it; only steal/slide wins it back
     score: keepScore && game ? game.score : [0, 0],
     timeLeft: keepScore && game ? game.timeLeft : GAME_SECONDS,
@@ -330,6 +336,19 @@ function stepGoalies(dt) {
     g.vx = (outX - g.x) * 4;
     g.x += g.vx * dt;
   });
+  // defenders: pace side to side on the bigger box line, just like the goalie
+  (game.defenders || []).forEach((g, i) => {
+    if (g.saveT > 0) g.saveT -= dt;
+    const patrol = H / 2 + Math.sin(goalieT / 0.8 + i * 2.1 + Math.PI) * (290 - 42);
+    const targetY = clamp(patrol, H / 2 - 290 + 42, H / 2 + 290 - 42);
+    const dy = targetY - g.y;
+    g.vy = clamp(dy * 5, -320, 320);
+    g.y += g.vy * dt;
+    g.moving = Math.abs(g.vy) > 8;
+    g.strafe = g.moving ? Math.sign(g.vy) : 0;
+    if (g.moving) g.runPhase += dt * 13;
+    g.x = i === 0 ? FIELD.x + 260 : FIELD.x + FIELD.w - 260;
+  });
 }
 
 const STEAL_COOLDOWN = 3;
@@ -414,14 +433,15 @@ function stepBall(dt) {
       }
     }
   }
-  // goalie saves: block shots in front of the goal (rainbow over them works)
-  for (let i = 0; i < 2; i++) {
-    const g = game.goalies[i];
+  // goalie + defender blocks (rainbow over them works)
+  for (let i = 0; i < 4; i++) {
+    const g = i < 2 ? game.goalies[i] : game.defenders[i - 2];
+    const side = i % 2;
     if ((b.z || 0) > 72) continue;
     const dx = b.x - g.x, dy = b.y - g.y, d = Math.hypot(dx, dy);
     const min = 34 + BALL_R;
     if (d > 0 && d < min) {
-      const out = i === 0 ? 1 : -1;
+      const out = side === 0 ? 1 : -1;
       b.x = g.x + (dx / d) * min; b.y = g.y + (dy / d) * min;
       b.owner = -1;                                  // save makes it loose
       b.vx = out * 560;                              // punched away from goal
@@ -710,7 +730,7 @@ function drawPlayer(p, i) {
   // name (on the grass, under the shadow)
   ctx.font = "700 14px system-ui, sans-serif";
   ctx.fillStyle = "rgba(0,0,0,.45)";
-  const label = i >= 2 ? "GOALIE" : names[i];
+  const label = i >= 4 ? "DEFENDER" : i >= 2 ? "GOALIE" : names[i];
   const tw = ctx.measureText(label).width;
   ctx.fillRect(p.x - tw / 2 - 6, groundY + PLAYER_R + 6, tw + 12, 20);
   ctx.fillStyle = "#fff";
@@ -760,6 +780,8 @@ function draw2D(dt) {
   drawField();
   drawPlayer(game.goalies[0], 2);
   drawPlayer(game.goalies[1], 3);
+  drawPlayer(game.defenders[0], 4);
+  drawPlayer(game.defenders[1], 5);
   drawPlayer(game.players[0], 0);
   drawPlayer(game.players[1], 1);
   drawBall(game.ball);
@@ -1055,6 +1077,7 @@ function sendState() {
     state: {
       players: game.players.map((p) => ({ x: p.x, y: p.y, z: p.z, kickT: p.kickT, strafe: p.strafe, rainbowCd: p.rainbowCd, flickT: p.flickT, slideT: p.slideT, fallT: p.fallT, dir: p.dir, moving: p.moving, runPhase: p.runPhase })),
       goalies: game.goalies.map((g) => ({ x: g.x, y: g.y, strafe: g.strafe, moving: g.moving, runPhase: g.runPhase, kickT: g.kickT })),
+      defenders: game.defenders.map((g) => ({ x: g.x, y: g.y, strafe: g.strafe, moving: g.moving, runPhase: g.runPhase, kickT: g.kickT })),
       ball: { x: game.ball.x, y: game.ball.y, z: game.ball.z || 0, trail: game.ball.trail || 0, spin: game.ball.spin, owner: game.ball.owner },
       score: game.score, timeLeft: game.timeLeft,
       phase: game.phase, scorer: game.scorer,
@@ -1077,6 +1100,11 @@ function applyGuestState(dt) {
   });
   (s.goalies || []).forEach((sg, i) => {
     const g = game.goalies[i];
+    g.x += (sg.x - g.x) * t; g.y += (sg.y - g.y) * t;
+    g.strafe = sg.strafe || 0; g.moving = sg.moving; g.runPhase = sg.runPhase || 0; g.kickT = sg.kickT || 0;
+  });
+  (s.defenders || []).forEach((sg, i) => {
+    const g = game.defenders[i];
     g.x += (sg.x - g.x) * t; g.y += (sg.y - g.y) * t;
     g.strafe = sg.strafe || 0; g.moving = sg.moving; g.runPhase = sg.runPhase || 0; g.kickT = sg.kickT || 0;
   });
@@ -1103,7 +1131,7 @@ const S3 = 0.1;                                   // logical px -> 3D units
 const X3 = (x) => (x - W / 2) * S3;
 const Z3 = (y) => (y - H / 2) * S3;
 let renderer3 = null, scene3 = null, camera3 = null, failed3 = false;
-let players3 = [], goalies3 = [], ball3 = null, arrow3 = null, confetti3 = [];
+let players3 = [], goalies3 = [], defenders3 = [], ball3 = null, arrow3 = null, confetti3 = [];
 let prevBall3 = null, flags3 = [];
 
 function canvasTexture(w, h, drawFn) {
@@ -1624,7 +1652,7 @@ function sponsorTexture(text) {
 
 function buildPlayer3(i) {
   const blue = i % 2 === 0;
-  const goalie = i >= 2;
+  const goalie = i === 2 || i === 3;
   const kit = storeItem("players").kits[blue ? 0 : 1];
   const jerseyCss = goalie ? (blue ? "#ffd83d" : "#22c55e") : kit[0];
   const jerseyDark = goalie ? (blue ? "#d9a400" : "#15803d") : kit[1];
@@ -1669,7 +1697,7 @@ function buildPlayer3(i) {
   body.add(maker);
   const num = new THREE.Mesh(
     new THREE.PlaneGeometry(1.05, 1.05),
-    new THREE.MeshStandardMaterial({ map: numberTexture(goalie ? 1 : i + 1, jerseyCss), roughness: 0.78 })
+    new THREE.MeshStandardMaterial({ map: numberTexture(goalie ? 1 : i >= 4 ? 4 : i + 1, jerseyCss), roughness: 0.78 })
   );
   num.rotation.y = -Math.PI / 2;
   num.position.set(-0.66, 4.55, 0);
@@ -1990,6 +2018,7 @@ function init3D() {
   buildBackdrop();
   players3 = [buildPlayer3(0), buildPlayer3(1)];
   goalies3 = [buildPlayer3(2), buildPlayer3(3)];   // yellow / green goalie kits
+  defenders3 = [buildPlayer3(4), buildPlayer3(5)]; // team-kit defenders, number 4
   ball3 = new THREE.Mesh(
     new THREE.SphereGeometry(BALL_R * S3 * 0.88, 36, 28),
     new THREE.MeshStandardMaterial({ map: soccerBallTexture(), roughness: 0.42 })
@@ -2069,7 +2098,7 @@ function animatePlayer3(root, p, i, now) {
       arm.elbow.rotation.z = -0.55 - Math.max(0, phase) * 0.5 * swingAmp;
     }
   });
-  setSpriteName(u.label, i >= 2 ? "GOALIE" : names[i], i >= 2 ? "rgba(20,20,20,.92)" : (i === 0 ? "rgba(21,101,216,.92)" : "rgba(216,35,42,.92)"));
+  setSpriteName(u.label, i >= 4 ? "DEFENDER" : i >= 2 ? "GOALIE" : names[i], i >= 2 && i < 4 ? "rgba(20,20,20,.92)" : (i % 2 === 0 ? "rgba(21,101,216,.92)" : "rgba(216,35,42,.92)"));
 }
 
 function burstConfetti3(x) {
@@ -2107,6 +2136,8 @@ function draw3D(dt) {
   animatePlayer3(players3[1], game.players[1], 1, now);
   animatePlayer3(goalies3[0], game.goalies[0], 2, now);
   animatePlayer3(goalies3[1], game.goalies[1], 3, now);
+  animatePlayer3(defenders3[0], game.defenders[0], 4, now);
+  animatePlayer3(defenders3[1], game.defenders[1], 5, now);
   // ball position + rolling rotation from its movement
   const bx = X3(game.ball.x), bz = Z3(game.ball.y);
   ball3.position.set(bx, BALL_R * S3 * 0.88 + (game.ball.z || 0) * S3, bz);
@@ -2181,7 +2212,9 @@ function applyBall() {
 function applyPlayers() {
   if (!scene3 || !players3.length) return;
   players3.forEach((p) => scene3.remove(p));
+  defenders3.forEach((p) => scene3.remove(p));
   players3 = [buildPlayer3(0), buildPlayer3(1)];
+  defenders3 = [buildPlayer3(4), buildPlayer3(5)];
 }
 function renderStore() {
   saveStore();
