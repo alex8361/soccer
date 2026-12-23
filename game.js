@@ -2438,6 +2438,11 @@ function renderStore() {
     }
   }
 }
+$("#btn-full").addEventListener("click", () => {
+  const el = document.documentElement;
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+});
 $("#btn-store").addEventListener("click", () => { renderStore(); $("#store").classList.remove("hidden"); });
 $("#btn-store-close").addEventListener("click", () => $("#store").classList.add("hidden"));
 $("#store").addEventListener("click", (e) => { if (e.target.id === "store") $("#store").classList.add("hidden"); });

@@ -239,3 +239,17 @@ button.big:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.
 
 #difficulty { display: flex; flex-direction: column; gap: 8px; }
 #difficulty.hidden { display: none !important; }
+
+#btn-full { font-size: 15px; font-weight: 800; border: none; border-radius: 999px; padding: 7px 14px; cursor: pointer; background: #ffd83d; color: #14301c; }
+/* Turn the phone sideways = full view: field fills the screen */
+@media (orientation: landscape) and (max-height: 600px) {
+  body { padding: 0; min-height: 100dvh; justify-content: center; }
+  header, #sidebar, #cooldowns, #hint { display: none !important; }
+  #scoreboard { margin: 2px 0; width: 100vw; gap: 8px; }
+  .team { min-width: 0; padding: 2px 12px; font-size: 15px; }
+  .team strong { font-size: 20px; }
+  #clock { font-size: 19px; min-width: 76px; padding: 0 10px; border-width: 2px; }
+  #layout { width: 100vw; }
+  #wrap { width: min(100vw, calc((100dvh - 40px) * 2100 / 1250)); margin: 0 auto; }
+  canvas { border-radius: 0; }
+}
