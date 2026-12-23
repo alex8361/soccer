@@ -2465,7 +2465,9 @@ $("#btn-create").addEventListener("click", createOnline);
 $("#btn-join").addEventListener("click", () => joinOnline($("#join-code").value));
 $("#join-code").addEventListener("keydown", (e) => { if (e.key === "Enter") joinOnline($("#join-code").value); });
 $("#btn-cpu").addEventListener("click", () => {
-  $("#difficulty").classList.toggle("hidden");
+  const d = $("#difficulty");
+  d.classList.toggle("hidden");
+  if (!d.classList.contains("hidden")) d.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 for (const diff of ["easy", "normal", "hard"]) {
   $("#btn-diff-" + diff).addEventListener("click", () => {
