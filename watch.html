@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Soccer Watch</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; }
+  body { background: #04260f; color: #fff; font-family: system-ui, sans-serif; text-align: center; touch-action: none; overflow: hidden; }
+  #score { font-size: 15px; font-weight: 800; padding: 2px; }
+  canvas { display: block; margin: 0 auto; background: #177a3a; border-radius: 8px; }
+  #pad { display: flex; justify-content: space-between; padding: 4px 6px; }
+  .col { display: flex; flex-direction: column; gap: 4px; }
+  .row { display: flex; gap: 4px; }
+  button { border: none; border-radius: 12px; font-weight: 900; color: #fff; background: rgba(255,255,255,.22); width: 44px; height: 38px; font-size: 17px; touch-action: none; }
+  button:active { background: rgba(255,255,255,.5); }
+  #kick { width: 58px; height: 58px; border-radius: 50%; background: #ffb300; color: #5a3800; font-size: 14px; }
+  #jump { width: 48px; height: 48px; border-radius: 50%; background: #3d8bfd; font-size: 11px; }
+  #msg { font-size: 13px; font-weight: 700; min-height: 16px; }
+</style>
+</head>
+<body>
+<div id="score">🔵 <span id="sb">0</span> · <span id="clock">2:00</span> · <span id="sr">0</span> 🔴</div>
+<canvas id="c" width="420" height="250"></canvas>
+<div id="msg">First to 5 wins!</div>
+<div id="pad">
+  <div class="col">
+    <div class="row"><span style="width:44px"></span><button id="up">▲</button><span style="width:44px"></span></div>
+    <div class="row"><button id="left">◀</button><button id="down">▼</button><button id="right">▶</button></div>
+  </div>
+  <div class="col" style="align-items:center">
+    <button id="jump">JUMP</button>
+    <button id="kick">KICK</button>
+  </div>
+</div>
+<script>
+var cv = document.getElementById("c"), ctx = cv.getContext("2d");
+function fit() {
+  var w = Math.min(window.innerWidth - 4, 420);
+  cv.style.width = w + "px"; cv.style.height = (w * 250 / 420) + "px";
+}
+window.addEventListener("resize", fit); fit();
+var W = 420, H = 250, GH = 90, GY = H / 2 - GH / 2;
+var score = [0, 0], timeLeft = 120, phase = "play", phaseT = 0;
+var me, cpu, ball, goalies;
+function reset(kick) {
+  me = { x: 90, y: H / 2, vx: 0, vy: 0, z: 0, vz: 0 };
+  cpu = { x: W - 90, y: H / 2, vx: 0, vy: 0, z: 0, vz: 0 };
+  ball = { x: W / 2, y: H / 2, vx: 0, vy: 0, z: 0, vz: 0, owner: -1 };
+  goalies = [{ x: 16, y: H / 2 }, { x: W - 16, y: H / 2 }];
+  if (!kick) { score = [0, 0]; timeLeft = 120; }
+  phase = "play";
+}
+reset(false);
+var keys = {};
+function bind(id, k) {
+  var el = document.getElementById(id);
+  function on(e) { e.preventDefault(); keys[k] = true; if (k === "kick") doKick(); if (k === "jump" && me.z === 0) me.vz = 260; }
+  function off(e) { e.preventDefault(); keys[k] = false; }
+  el.addEventListener("touchstart", on); el.addEventListener("touchend", off);
+  el.addEventListener("mousedown", on); el.addEventListener("mouseup", off);
+}
+bind("up", "up"); bind("down", "down"); bind("left", "left"); bind("right", "right");
+bind("kick", "kick"); bind("jump", "jump");
+function doKick() {
+  if (phase !== "play") { if (phase === "over") reset(false); return; }
+  var d = Math.hypot(ball.x - me.x, ball.y - me.y);
+  if (d < 34 && ball.owner !== 1) {
+    var a = Math.atan2(H / 2 - me.y, W - me.x);
+    if (keys.up) a -= 0.5; if (keys.down) a += 0.5;
+    var power = me.z > 0 ? 430 : 330;
+    ball.vx = Math.cos(a) * power; ball.vy = Math.sin(a) * power;
+    ball.vz = me.z > 0 ? 60 : 130; ball.owner = -1;
+  }
+}
+var cpuT = 0, wander = null, t = 0;
+function step(dt) {
+  t += dt;
+  if (phase === "goal") { phaseT -= dt; if (phaseT <= 0) { if (score[0] >= 5 || score[1] >= 5 || timeLeft <= 0) phase = "over"; else reset(true); } return; }
+  if (phase !== "play") return;
+  timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; phase = "over"; }
+  var sp = 130;
+  me.vx = (keys.right ? sp : 0) - (keys.left ? sp : 0);
+  me.vy = (keys.down ? sp : 0) - (keys.up ? sp : 0);
+  // easy computer: slow, often wanders, sloppy kicks
+  cpuT -= dt;
+  if (cpuT <= 0) {
+    cpuT = 0.4;
+    wander = Math.random() < 0.35 ? { x: cpu.x + (Math.random() - 0.5) * 160, y: cpu.y + (Math.random() - 0.5) * 140 } : null;
+    var d = Math.hypot(ball.x - cpu.x, ball.y - cpu.y);
+    if (d < 30 && ball.owner !== 0 && Math.random() < 0.55) {
+      var a = Math.atan2(H / 2 - cpu.y, 0 - cpu.x) + (Math.random() - 0.5) * 0.9;
+      ball.vx = Math.cos(a) * 300; ball.vy = Math.sin(a) * 300; ball.vz = 110; ball.owner = -1;
+    }
+  }
+  var tx = wander ? wander.x : ball.x + 16, ty = wander ? wander.y : ball.y;
+  cpu.vx = Math.max(-sp, Math.min(sp, (tx - cpu.x) * 3));
+  cpu.vy = Math.max(-sp, Math.min(sp, (ty - cpu.y) * 3));
+  [me, cpu].forEach(function (p) {
+    p.x = Math.max(14, Math.min(W - 14, p.x + p.vx * dt));
+    p.y = Math.max(14, Math.min(H - 14, p.y + p.vy * dt));
+    if (p.z > 0 || p.vz > 0) { p.z += p.vz * dt; p.vz -= 700 * dt; if (p.z <= 0) { p.z = 0; p.vz = 0; } }
+  });
+  goalies.forEach(function (g, i) { g.y = H / 2 + Math.sin(t * 1.6 + i * 2.1) * (GH / 2 - 14); });
+  // ball
+  if (ball.z > 0 || ball.vz > 0) { ball.z += ball.vz * dt; ball.vz -= 700 * dt; if (ball.z <= 0) { ball.z = 0; ball.vz = Math.abs(ball.vz) > 160 ? -ball.vz * 0.4 : 0; } }
+  ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+  var fr = Math.pow(ball.z > 8 ? 0.9 : 0.35, dt); ball.vx *= fr; ball.vy *= fr;
+  if (ball.y < 8) { ball.y = 8; ball.vy = Math.abs(ball.vy) * 0.7; }
+  if (ball.y > H - 8) { ball.y = H - 8; ball.vy = -Math.abs(ball.vy) * 0.7; }
+  var inMouth = ball.z < 40 && ball.y > GY && ball.y < GY + GH;
+  if (ball.x < 8) { if (inMouth) return goal(1); ball.x = 8; ball.vx = Math.abs(ball.vx) * 0.7; }
+  if (ball.x > W - 8) { if (inMouth) return goal(0); ball.x = W - 8; ball.vx = -Math.abs(ball.vx) * 0.7; }
+  // possession + dribble
+  [[me, 0], [cpu, 1]].forEach(function (pr) {
+    var p = pr[0], i = pr[1];
+    var d = Math.hypot(ball.x - p.x, ball.y - p.y);
+    if (ball.z < 16 && Math.hypot(ball.vx, ball.vy) < 190 && d < 30 && (ball.owner === -1 || ball.owner === i)) {
+      ball.owner = i;
+      var s = Math.hypot(p.vx, p.vy);
+      if (s > 5) { ball.vx = p.vx + ((p.x + p.vx / s * 20) - ball.x) * 8; ball.vy = p.vy + ((p.y + p.vy / s * 20) - ball.y) * 8; }
+      else { ball.vx *= 0.6; ball.vy *= 0.6; }
+    }
+  });
+  if (ball.owner >= 0) {
+    var ow = ball.owner === 0 ? me : cpu;
+    if (Math.hypot(ball.x - ow.x, ball.y - ow.y) > 90) ball.owner = -1;
+  }
+  // goalie saves
+  goalies.forEach(function (g, i) {
+    if (ball.z < 34 && Math.hypot(ball.x - g.x, ball.y - g.y) < 22) {
+      ball.owner = -1; ball.vx = (i === 0 ? 1 : -1) * 240; ball.vy = (ball.y - g.y) * 6;
+    }
+  });
+}
+function goal(s) {
+  score[s]++; phase = "goal"; phaseT = 1.6;
+  document.getElementById("msg").textContent = s === 0 ? "⚽ GOAL! You score!" : "😢 Computer scores";
+}
+function drawPlayer(p, color, label) {
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 14, 11, 4, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(p.x, p.y - p.z * 0.25, 12, 0, 7); ctx.fill();
+  ctx.fillStyle = "#f2c79b";
+  ctx.beginPath(); ctx.arc(p.x, p.y - 13 - p.z * 0.25, 7, 0, 7); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 9px system-ui"; ctx.textAlign = "center";
+  ctx.fillText(label, p.x, p.y + 24);
+}
+function draw() {
+  ctx.fillStyle = "#177a3a"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#146c33";
+  for (var i = 0; i < 6; i += 2) ctx.fillRect(i * W / 6, 0, W / 6, H);
+  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, W - 16, H - 16);
+  ctx.beginPath(); ctx.moveTo(W / 2, 8); ctx.lineTo(W / 2, H - 8); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, 34, 0, 7); ctx.stroke();
+  ctx.strokeRect(8, H / 2 - 55, 52, 110); ctx.strokeRect(W - 60, H / 2 - 55, 52, 110);
+  ctx.fillStyle = "#1565d8"; ctx.fillRect(0, GY, 8, GH);
+  ctx.fillStyle = "#d8232a"; ctx.fillRect(W - 8, GY, 8, GH);
+  drawPlayer(goalies[0], "#ffd83d", "GK"); drawPlayer(goalies[1], "#22c55e", "GK");
+  drawPlayer(cpu, "#d8232a", "CPU");
+  drawPlayer(me, "#1565d8", "YOU");
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.beginPath(); ctx.ellipse(ball.x, ball.y + 6, 7, 3, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(ball.x, ball.y - ball.z * 0.3, 7, 0, 7); ctx.fill();
+  ctx.fillStyle = "#222";
+  ctx.beginPath(); ctx.arc(ball.x, ball.y - ball.z * 0.3, 2.6, 0, 7); ctx.fill();
+  if (phase === "over") {
+    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 30px system-ui"; ctx.textAlign = "center";
+    ctx.fillText(score[0] > score[1] ? "🏆 YOU WIN!" : score[0] < score[1] ? "CPU wins" : "Draw!", W / 2, H / 2 - 6);
+    ctx.font = "bold 15px system-ui";
+    ctx.fillText("Tap KICK to play again", W / 2, H / 2 + 24);
+  }
+  document.getElementById("sb").textContent = score[0];
+  document.getElementById("sr").textContent = score[1];
+  var m = Math.floor(timeLeft / 60), s = Math.floor(timeLeft % 60);
+  document.getElementById("clock").textContent = m + ":" + (s < 10 ? "0" : "") + s;
+}
+var last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  var dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+  step(dt); draw();
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
